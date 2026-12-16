@@ -15,7 +15,7 @@ st.set_page_config(
     layout="wide"
 )
 
-GEMINI_MODEL = "gemini-3.8-flash"
+GEMINI_MODEL = "gemini-3.8-flash-lite"
 
 
 # =====================================================
