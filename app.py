@@ -3,9 +3,9 @@ import streamlit as st
 import os
 from google import genai
 
-# =====================================================
-# 1. CẤU HÌNH ỨNG DỤNG
-# =====================================================
+# ==========================================
+# 1. CẤU HÌNH TRANG
+# ==========================================
 
 st.set_page_config(
     page_title="Tính tiền gửi tiết kiệm",
@@ -13,58 +13,75 @@ st.set_page_config(
     layout="centered"
 )
 
-GEMINI_MODEL = "gemini-3.8-flash-lite"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 st.title("🏦 ỨNG DỤNG TÍNH TIỀN GỬI TIẾT KIỆM")
-
 st.write(
-    "Công cụ hỗ trợ tính toán tiền lãi, tổng tiền nhận được "
-    "và tư vấn tài chính bằng trí tuệ nhân tạo Gemini."
+    "Công cụ tính toán tiền lãi ngân hàng "
+    "và chatbot AI hỗ trợ giải đáp thắc mắc."
 )
 
 st.divider()
 
 
-# =====================================================
-# 2. KHỞI TẠO SESSION STATE
-# =====================================================
-
-if "messages" not in st.session_state:
-    st.session_state.messages = []
-
-if "calculation" not in st.session_state:
-    st.session_state.calculation = None
-
-
-# =====================================================
-# 3. HÀM QUY ĐỔI LÃI SUẤT
-# =====================================================
+# ==========================================
+# 2. HÀM XỬ LÝ
+# ==========================================
 
 def convert_interest_rate(rate, unit):
+    """Quy đổi lãi suất về lãi suất năm."""
 
     if unit == "%/năm":
         return rate
-
     elif unit == "%/tháng":
         return rate * 12
-
     elif unit == "%/ngày":
         return rate * 365
 
     return 0
 
 
-# =====================================================
-# 4. HÀM ĐỊNH DẠNG TIỀN
-# =====================================================
-
 def format_money(amount):
     return f"{amount:,.0f} VNĐ"
 
 
-# =====================================================
-# 5. NHẬP THÔNG TIN GỬI TIẾT KIỆM
-# =====================================================
+# ==========================================
+# 3. KẾT NỐI GEMINI API
+# ==========================================
+
+def get_api_key():
+    """Lấy API Key từ Streamlit Secrets hoặc biến môi trường."""
+
+    try:
+        api_key = st.secrets.get("GEMINI_API_KEY", "")
+    except Exception:
+        api_key = ""
+
+    if not api_key:
+        api_key = os.getenv("GEMINI_API_KEY", "")
+
+    return api_key
+
+
+@st.cache_resource
+def create_gemini_client(api_key):
+    return genai.Client(api_key=api_key)
+
+
+# ==========================================
+# 4. KHỞI TẠO SESSION STATE
+# ==========================================
+
+if "calculation_result" not in st.session_state:
+    st.session_state.calculation_result = None
+
+if "chat_history" not in st.session_state:
+    st.session_state.chat_history = []
+
+
+# ==========================================
+# 5. NHẬP THÔNG TIN TIỀN GỬI
+# ==========================================
 
 st.subheader("1. Thông tin tiền gửi")
 
@@ -109,9 +126,9 @@ with col2:
     )
 
 
-# =====================================================
-# 6. NHẬP KỲ HẠN GỬI
-# =====================================================
+# ==========================================
+# 6. NHẬP KỲ HẠN
+# ==========================================
 
 st.subheader("3. Kỳ hạn gửi tiết kiệm")
 
@@ -122,9 +139,9 @@ term_months = st.selectbox(
 )
 
 
-# =====================================================
-# 7. TÍNH TOÁN TIỀN GỬI
-# =====================================================
+# ==========================================
+# 7. NÚT TÍNH TOÁN
+# ==========================================
 
 if st.button(
     "🧮 TÍNH TIỀN GỬI TIẾT KIỆM",
@@ -150,28 +167,28 @@ if st.button(
         annual_term_rate /= 100
         annual_non_term_rate /= 100
 
-        # Quy đổi thời gian gửi
+        # Quy đổi thời gian
         years = term_months / 12
         days = term_months * 365 / 12
 
-        # Tính tiền lãi có kỳ hạn
+        # Tính lãi có kỳ hạn
         interest_term = (
             principal * annual_term_rate * years
         )
 
-        # Tổng tiền khi đáo hạn
+        # Tổng tiền đáo hạn
         total_term = principal + interest_term
 
-        # Tính tiền lãi không kỳ hạn
+        # Tính lãi không kỳ hạn
         interest_non_term = (
             principal * annual_non_term_rate * days / 365
         )
 
-        # Tổng tiền khi rút trước hạn
+        # Tổng tiền nếu áp dụng lãi không kỳ hạn
         total_non_term = principal + interest_non_term
 
         # Lưu kết quả vào session state
-        st.session_state.calculation = {
+        st.session_state.calculation_result = {
             "principal": principal,
             "term_rate": annual_term_rate * 100,
             "non_term_rate": annual_non_term_rate * 100,
@@ -183,13 +200,13 @@ if st.button(
         }
 
 
-# =====================================================
+# ==========================================
 # 8. HIỂN THỊ KẾT QUẢ
-# =====================================================
+# ==========================================
 
-if st.session_state.calculation is not None:
+result = st.session_state.calculation_result
 
-    result = st.session_state.calculation
+if result is not None:
 
     st.divider()
     st.subheader("4. KẾT QUẢ TÍNH TOÁN")
@@ -264,235 +281,201 @@ if st.session_state.calculation is not None:
     st.caption(
         f"Kỳ hạn gửi: {result['term_months']} tháng | "
         f"Lãi suất có kỳ hạn: {result['term_rate']:.3f}%/năm | "
-        f"Lãi suất không kỳ hạn: "
-        f"{result['non_term_rate']:.3f}%/năm"
+        f"Lãi suất không kỳ hạn: {result['non_term_rate']:.3f}%/năm"
     )
 
     st.info(
-        "Kết quả được tính theo phương pháp lãi đơn, "
-        "quy ước 365 ngày/năm. Số liệu mang tính tham khảo."
+        "Lưu ý: Kết quả là số liệu ước tính theo phương pháp "
+        "lãi đơn, quy ước 365 ngày/năm. Chưa tính thuế, phí "
+        "hoặc các quy định riêng của từng ngân hàng."
     )
 
 
-# =====================================================
-# 9. KHỞI TẠO GEMINI API
-# =====================================================
-
-def get_gemini_client():
-
-    # Lấy API Key từ Streamlit Secrets hoặc biến môi trường
-    api_key = st.secrets.get(
-        "GEMINI_API_KEY",
-        os.getenv("GEMINI_API_KEY", "")
-    )
-
-    if not api_key:
-        return None
-
-    return genai.Client(api_key=api_key)
-
-
-# =====================================================
-# 10. TẠO NGỮ CẢNH CHO CHATBOT
-# =====================================================
-
-def create_context():
-
-    context = """
-    Bạn là chatbot AI tư vấn về tiền gửi tiết kiệm ngân hàng.
-
-    Nhiệm vụ:
-    1. Giải thích cách tính tiền gửi tiết kiệm.
-    2. Giải thích lãi suất có kỳ hạn và không kỳ hạn.
-    3. Giải thích các kết quả tính toán.
-    4. Hướng dẫn người dùng hiểu về tiền gốc và tiền lãi.
-    5. Trả lời các câu hỏi liên quan đến tiết kiệm ngân hàng.
-
-    Quy tắc:
-    - Trả lời bằng tiếng Việt.
-    - Trình bày dễ hiểu, rõ ràng và thân thiện.
-    - Khi tính toán, cần trình bày công thức và kết quả.
-    - Không tự tạo ra lãi suất hoặc chính sách ngân hàng.
-    - Nếu thiếu dữ liệu, hãy yêu cầu người dùng cung cấp.
-    - Phân biệt rõ thông tin tham khảo và chính sách thực tế.
-    - Không khẳng định kết quả là cam kết của ngân hàng.
-    """
-
-    # Cung cấp thông tin tính toán cho chatbot
-    result = st.session_state.calculation
-
-    if result is not None:
-
-        context += f"""
-
-        THÔNG TIN KHOẢN TIỀN GỬI HIỆN TẠI:
-
-        - Số tiền gốc: {result['principal']:,.0f} VNĐ
-        - Lãi suất có kỳ hạn: {result['term_rate']}%/năm
-        - Lãi suất không kỳ hạn: {result['non_term_rate']}%/năm
-        - Kỳ hạn gửi: {result['term_months']} tháng
-        - Tiền lãi có kỳ hạn: {result['interest_term']:,.0f} VNĐ
-        - Tổng tiền khi đáo hạn: {result['total_term']:,.0f} VNĐ
-        - Tiền lãi không kỳ hạn: {result['interest_non_term']:,.0f} VNĐ
-        - Tổng tiền khi rút trước hạn: {result['total_non_term']:,.0f} VNĐ
-
-        Hãy sử dụng những dữ liệu này để trả lời
-        nếu người dùng hỏi về khoản tiền gửi hiện tại.
-        """
-
-    return context
-
-
-# =====================================================
-# 11. GIAO DIỆN CHATBOT GEMINI
-# =====================================================
+# ==========================================
+# 9. CHATBOT GEMINI AI
+# ==========================================
 
 st.divider()
 
-st.title("🤖 CHATBOT TƯ VẤN TIẾT KIỆM")
+st.header("🤖 CHATBOT TƯ VẤN TIẾT KIỆM")
 
 st.write(
-    "Bạn có thể trò chuyện với Gemini để tìm hiểu "
-    "về lãi suất, tiền gửi và kết quả tính toán."
+    "Bạn có thể đặt câu hỏi về lãi suất, kỳ hạn gửi, "
+    "cách tính tiền lãi hoặc nhờ AI giải thích kết quả."
 )
 
-# Hiển thị lời chào
-if not st.session_state.messages:
+# Lấy API Key
+api_key = get_api_key()
 
-    with st.chat_message("assistant"):
+if not api_key:
 
-        st.markdown(
+    st.warning(
+        "Chưa tìm thấy GEMINI_API_KEY. "
+        "Vui lòng cấu hình API Key trước khi sử dụng chatbot."
+    )
+
+else:
+
+    try:
+
+        client = create_gemini_client(api_key)
+
+        # Hiển thị lịch sử hội thoại
+        for message in st.session_state.chat_history:
+
+            with st.chat_message(message["role"]):
+                st.markdown(message["content"])
+
+        # Ô nhập câu hỏi
+        user_question = st.chat_input(
+            "Nhập câu hỏi của bạn tại đây..."
+        )
+
+        if user_question:
+
+            # Hiển thị câu hỏi người dùng
+            st.session_state.chat_history.append({
+                "role": "user",
+                "content": user_question
+            })
+
+            with st.chat_message("user"):
+                st.markdown(user_question)
+
+            # Tạo ngữ cảnh kết quả tính toán
+            if result is not None:
+
+                calculation_context = f"""
+                THÔNG TIN KHOẢN TIỀN GỬI CỦA NGƯỜI DÙNG:
+
+                - Số tiền gốc: {format_money(result['principal'])}
+                - Lãi suất có kỳ hạn: {result['term_rate']}%/năm
+                - Lãi suất không kỳ hạn: {result['non_term_rate']}%/năm
+                - Kỳ hạn gửi: {result['term_months']} tháng
+                - Tiền lãi có kỳ hạn: {format_money(result['interest_term'])}
+                - Tổng tiền đáo hạn: {format_money(result['total_term'])}
+                - Tiền lãi không kỳ hạn: {format_money(result['interest_non_term'])}
+                - Tổng tiền nếu áp dụng lãi không kỳ hạn: {format_money(result['total_non_term'])}
+                """
+
+            else:
+
+                calculation_context = """
+                Người dùng chưa thực hiện tính toán tiền gửi.
+                Hãy trả lời các câu hỏi kiến thức chung về tiết kiệm.
+                Không tự giả định số tiền hoặc lãi suất của người dùng.
+                """
+
+            # Hướng dẫn chatbot
+            system_instruction = f"""
+            Bạn là chatbot AI chuyên hỗ trợ kiến thức về
+            tiền gửi tiết kiệm ngân hàng.
+
+            NHIỆM VỤ:
+            1. Giải thích cách tính lãi suất tiết kiệm.
+            2. Giải thích tiền gửi có kỳ hạn và không kỳ hạn.
+            3. Giải thích các hình thức gửi tiết kiệm.
+            4. Giải đáp thắc mắc về rút tiền trước hạn.
+            5. Hỗ trợ người dùng hiểu kết quả tính toán.
+            6. Trả lời bằng tiếng Việt, thân thiện, dễ hiểu.
+            7. Nếu có phép tính, trình bày công thức rõ ràng.
+
+            QUY TẮC:
+            - Không tự tạo ra thông tin về ngân hàng.
+            - Không khẳng định lãi suất của một ngân hàng
+              khi chưa có nguồn xác thực.
+            - Phân biệt rõ thông tin ước tính và quy định thực tế.
+            - Không tự ý thay đổi kết quả tính toán của ứng dụng.
+            - Nếu thiếu dữ liệu, hãy yêu cầu người dùng cung cấp.
+            - Không đưa ra cam kết lợi nhuận.
+            - Nhắc người dùng kiểm tra điều khoản thực tế
+              tại ngân hàng khi cần thiết.
+
+            {calculation_context}
             """
-            Xin chào! Tôi là chatbot AI tư vấn tiền gửi tiết kiệm.
 
-            Tôi có thể giúp bạn:
+            # Chuyển lịch sử hội thoại thành nội dung gửi Gemini
+            conversation = []
 
-            - Giải thích cách tính lãi suất ngân hàng.
-            - Phân biệt lãi suất có kỳ hạn và không kỳ hạn.
-            - Giải thích kết quả tính tiền gửi.
-            - Giải đáp các câu hỏi về tiết kiệm.
+            for message in st.session_state.chat_history[-12:]:
 
-            Bạn muốn tìm hiểu điều gì?
-            """
+                role_name = (
+                    "Người dùng"
+                    if message["role"] == "user"
+                    else "Trợ lý"
+                )
+
+                conversation.append(
+                    f"{role_name}: {message['content']}"
+                )
+
+            prompt = (
+                system_instruction
+                + "\n\nLỊCH SỬ HỘI THOẠI:\n"
+                + "\n".join(conversation)
+                + "\n\nTrả lời câu hỏi cuối cùng của người dùng."
+            )
+
+            # Gọi Gemini API
+            with st.chat_message("assistant"):
+
+                with st.spinner("Gemini đang suy nghĩ..."):
+
+                    try:
+
+                        response = client.models.generate_content(
+                            model=GEMINI_MODEL,
+                            contents=prompt
+                        )
+
+                        answer = response.text
+
+                        if not answer:
+                            answer = (
+                                "Xin lỗi, chatbot chưa tạo được "
+                                "câu trả lời. Bạn vui lòng thử lại."
+                            )
+
+                        st.markdown(answer)
+
+                        # Lưu câu trả lời
+                        st.session_state.chat_history.append({
+                            "role": "assistant",
+                            "content": answer
+                        })
+
+                    except Exception as e:
+
+                        st.error(
+                            f"Lỗi khi gọi Gemini API: {str(e)}"
+                        )
+
+    except Exception as e:
+
+        st.error(
+            f"Không thể kết nối Gemini: {str(e)}"
         )
 
 
-# Hiển thị lịch sử trò chuyện
-for message in st.session_state.messages:
+# ==========================================
+# 10. NÚT XÓA LỊCH SỬ CHAT
+# ==========================================
 
-    with st.chat_message(message["role"]):
-
-        st.markdown(message["content"])
-
-
-# Ô nhập câu hỏi
-user_prompt = st.chat_input(
-    "Nhập câu hỏi của bạn tại đây..."
-)
-
-
-# =====================================================
-# 12. XỬ LÝ CÂU HỎI VÀ GỌI GEMINI API
-# =====================================================
-
-if user_prompt:
-
-    # Hiển thị câu hỏi của người dùng
-    st.session_state.messages.append({
-        "role": "user",
-        "content": user_prompt
-    })
-
-    with st.chat_message("user"):
-        st.markdown(user_prompt)
-
-    with st.chat_message("assistant"):
-
-        with st.spinner("Gemini đang suy nghĩ..."):
-
-            try:
-
-                client = get_gemini_client()
-
-                if client is None:
-
-                    answer = (
-                        "⚠️ Chưa tìm thấy Gemini API Key. "
-                        "Vui lòng cấu hình GEMINI_API_KEY "
-                        "trong Streamlit Secrets hoặc biến môi trường."
-                    )
-
-                else:
-
-                    # Tạo nội dung hội thoại
-                    conversation = create_context()
-
-                    conversation += "\n\nLỊCH SỬ HỘI THOẠI:\n"
-
-                    for message in st.session_state.messages:
-
-                        if message["role"] == "user":
-                            conversation += (
-                                "\nNgười dùng: "
-                                + message["content"]
-                            )
-
-                        else:
-                            conversation += (
-                                "\nTrợ lý: "
-                                + message["content"]
-                            )
-
-                    conversation += "\n\nTrợ lý hãy trả lời câu hỏi mới nhất của người dùng."
-
-                    # Gọi Gemini API
-                    response = client.models.generate_content(
-                        model=GEMINI_MODEL,
-                        contents=conversation
-                    )
-
-                    answer = response.text
-
-                    if not answer:
-                        answer = "Gemini chưa tạo được câu trả lời. Vui lòng thử lại."
-
-            except Exception as e:
-
-                answer = (
-                    "❌ Đã xảy ra lỗi khi kết nối Gemini API.\n\n"
-                    "Chi tiết lỗi: " + str(e)
-                )
-
-        st.markdown(answer)
-
-    # Lưu câu trả lời vào lịch sử
-    st.session_state.messages.append({
-        "role": "assistant",
-        "content": answer
-    })
-
-
-# =====================================================
-# 13. NÚT XÓA LỊCH SỬ CHAT
-# =====================================================
-
-if st.session_state.messages:
+if st.session_state.chat_history:
 
     if st.button("🗑️ Xóa lịch sử trò chuyện"):
 
-        st.session_state.messages = []
-
+        st.session_state.chat_history = []
         st.rerun()
 
 
-# =====================================================
-# 14. THÔNG TIN CUỐI TRANG
-# =====================================================
+# ==========================================
+# 11. CHÂN TRANG
+# ==========================================
 
 st.divider()
 
 st.caption(
-    "Ứng dụng tính tiền gửi tiết kiệm kết hợp Gemini AI. "
-    "Thông tin chỉ mang tính chất tham khảo, "
-    "không thay thế tư vấn chính thức từ ngân hàng."
+    "Ứng dụng tính tiền gửi tiết kiệm tích hợp Gemini AI | "
+    "Phục vụ mục đích học tập và tham khảo."
 )
