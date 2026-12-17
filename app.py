@@ -14,106 +14,130 @@ except ImportError:
     GEMINI_AVAILABLE = False
 
 
-# =====================================================
-# 1. PAGE CONFIG
-# =====================================================
+# =========================================================
+# 1. CẤU HÌNH ỨNG DỤNG
+# =========================================================
 
 st.set_page_config(
-    page_title="NOVA BANK | Savings Calculator",
+    page_title="NOVA BANK | Smart Savings",
     page_icon="🏦",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
 
 NAVY = "#10243A"
+NAVY_LIGHT = "#1B3550"
 GOLD = "#C5A46D"
-BG = "#F5F3EE"
+CREAM = "#F5F3EE"
+WHITE = "#FFFFFF"
 
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 
-# =====================================================
-# 2. CSS
-# =====================================================
+# =========================================================
+# 2. CSS - GIAO DIỆN NOVA BANK
+# =========================================================
 
 st.markdown("""
 <style>
+
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap');
 
+:root {
+    --navy: #10243A;
+    --navy-light: #1B3550;
+    --gold: #C5A46D;
+    --cream: #F5F3EE;
+    --white: #FFFFFF;
+    --text: #243447;
+    --muted: #7B8794;
+    --border: #E4E0D8;
+}
+
+/* GENERAL */
+
 .stApp {
-    background: #F5F3EE;
-    color: #243447;
+    background: var(--cream);
+    color: var(--text);
     font-family: 'DM Sans', sans-serif;
 }
 
 .block-container {
-    max-width: 1120px;
+    max-width: 1250px;
     padding-top: 1.5rem;
     padding-bottom: 3rem;
 }
 
-#MainMenu, footer {
+#MainMenu,
+footer {
     visibility: hidden;
 }
 
-/* BRAND */
+/* HEADER */
+
 .brand {
-    background: #10243A;
-    padding: 20px 28px;
-    border-radius: 14px 14px 0 0;
+    background: var(--navy);
+    padding: 24px 34px;
+    border-radius: 13px 13px 0 0;
     display: flex;
-    align-items: center;
     justify-content: space-between;
+    align-items: center;
+    min-height: 105px;
 }
 
 .brand-logo {
     color: white;
-    font-size: 27px;
+    font-size: 32px;
     font-weight: 800;
-    letter-spacing: 4px;
+    letter-spacing: 6px;
+    line-height: 1;
 }
 
 .brand-logo span {
-    color: #C5A46D;
+    color: var(--gold);
 }
 
 .brand-caption {
     color: #D7BD91;
-    font-size: 9px;
-    letter-spacing: 3px;
+    font-size: 10px;
+    letter-spacing: 4px;
+    margin-top: 12px;
 }
 
 .brand-right {
     color: #D7BD91;
-    font-size: 10px;
-    letter-spacing: 2px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 3px;
 }
 
 /* NAVIGATION */
+
 div[role="radiogroup"] {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     background: white;
-    padding: 12px 18px;
-    border: 1px solid #E8E4DC;
-    border-radius: 0 0 12px 12px;
-    margin-bottom: 28px;
+    padding: 12px 20px;
+    border: 1px solid var(--border);
+    border-radius: 0 0 13px 13px;
+    margin-bottom: 35px;
 }
 
 div[role="radiogroup"] label {
-    padding: 8px 14px;
-    border-radius: 8px;
+    padding: 10px 16px;
+    border-radius: 9px;
+    transition: 0.2s;
 }
 
 div[role="radiogroup"] label p {
-    color: #10243A !important;
+    color: var(--navy) !important;
     font-size: 13px;
     font-weight: 600;
 }
 
 div[role="radiogroup"] label:has(input:checked) {
-    background: #10243A;
+    background: var(--navy);
 }
 
 div[role="radiogroup"] label:has(input:checked) p {
@@ -124,158 +148,266 @@ div[role="radiogroup"] > label > div:first-child {
     display: none;
 }
 
-/* PAGE TITLES */
+/* TITLES */
+
 .page-title {
-    color: #10243A;
+    color: var(--navy);
     font-family: 'Playfair Display', serif;
-    font-size: 32px;
+    font-size: 34px;
     font-weight: 600;
-    margin-bottom: 8px;
+    line-height: 1.3;
+    margin-bottom: 10px;
 }
 
 .page-subtitle {
-    color: #7B8794;
-    font-size: 13px;
-    line-height: 1.7;
-    margin-bottom: 25px;
-}
-
-/* HERO */
-.hero {
-    background:
-        linear-gradient(90deg,
-        rgba(16,36,58,0.97),
-        rgba(16,36,58,0.78)),
-        url("https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1500&q=80");
-    background-size: cover;
-    background-position: center;
-    border-radius: 15px;
-    padding: 35px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.8;
     margin-bottom: 28px;
 }
 
+.section-title {
+    color: var(--navy);
+    font-size: 21px;
+    font-weight: 700;
+    margin-bottom: 18px;
+}
+
+/* HERO */
+
+.hero {
+    background:
+        linear-gradient(
+            90deg,
+            rgba(16,36,58,0.97),
+            rgba(16,36,58,0.73)
+        ),
+        url("https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1600&q=85");
+
+    background-size: cover;
+    background-position: center;
+    border-radius: 14px;
+    padding: 45px;
+    margin-bottom: 35px;
+    min-height: 270px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
 .hero-label {
-    color: #D7BD91;
-    font-size: 10px;
-    letter-spacing: 3px;
+    color: var(--gold);
+    font-size: 11px;
+    letter-spacing: 4px;
+    font-weight: 700;
 }
 
 .hero-title {
     color: white;
     font-family: 'Playfair Display', serif;
-    font-size: 34px;
-    margin-top: 12px;
+    font-size: 42px;
+    line-height: 1.2;
+    margin-top: 16px;
 }
 
 .hero-text {
     color: #D9E2EC;
-    font-size: 13px;
-    margin-top: 8px;
-    line-height: 1.8;
+    font-size: 14px;
+    line-height: 1.9;
+    max-width: 600px;
+    margin-top: 15px;
 }
 
-/* CALCULATOR */
-.calculator-card {
+/* OVERVIEW CARDS */
+
+.overview-link {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+
+    min-height: 245px;
+    height: 100%;
+
+    padding: 25px;
+
     background: white;
-    border: 1px solid #E8E4DC;
-    border-radius: 15px;
-    padding: 24px;
-}
+    border: 1px solid var(--border);
+    border-radius: 13px;
 
-.card-heading {
-    color: #10243A;
-    font-size: 19px;
-    font-weight: 700;
+    text-decoration: none !important;
+
+    transition: all 0.25s ease;
     margin-bottom: 18px;
 }
 
-.result-card {
-    background: linear-gradient(135deg,#10243A,#1B3550);
-    border-radius: 15px;
-    padding: 26px;
+.overview-link:hover {
+    border-color: var(--gold);
+    background: #FBFAF7;
+
+    transform: translateY(-4px);
+
+    box-shadow:
+        0 10px 25px rgba(16,36,58,0.08);
+}
+
+.overview-link h2 {
+    color: var(--navy) !important;
+    font-size: 23px;
+    font-weight: 700;
+    margin: 0 0 15px 0;
+}
+
+.overview-link p {
+    color: #526171;
+    font-size: 14px;
+    line-height: 1.8;
+    margin-bottom: 22px;
+}
+
+.card-action {
+    display: block;
+    width: 100%;
+
+    background: var(--navy);
     color: white;
-    margin-top: 20px;
+
+    text-align: center;
+    padding: 14px;
+
+    border-radius: 9px;
+
+    font-weight: 600;
+    font-size: 14px;
+
+    margin-top: auto;
+    transition: 0.2s;
+}
+
+.overview-link:hover .card-action {
+    background: var(--gold);
+    color: var(--navy);
+}
+
+/* CALCULATOR */
+
+.calculator-card {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 28px;
+    margin-bottom: 25px;
+    width: 100%;
+}
+
+.calculator-result {
+    width: 100%;
+    background: linear-gradient(
+        120deg,
+        var(--navy),
+        var(--navy-light)
+    );
+
+    border-radius: 14px;
+    padding: 30px;
+    color: white;
+    margin-top: 22px;
 }
 
 .result-label {
     color: #D7BD91;
     font-size: 11px;
     letter-spacing: 2px;
+    font-weight: 600;
 }
 
 .result-number {
     color: white;
     font-family: 'Playfair Display', serif;
-    font-size: 31px;
+    font-size: 35px;
     font-weight: 600;
     margin: 12px 0;
+    overflow-wrap: anywhere;
 }
 
 .result-caption {
     color: #D9E2EC;
-    font-size: 12px;
+    font-size: 13px;
 }
 
 .result-row {
     display: flex;
     justify-content: space-between;
+    gap: 15px;
     color: white;
     font-size: 13px;
-    margin-top: 13px;
-}
-
-/* BUTTON */
-.stButton > button,
-.stFormSubmitButton > button {
-    background: #10243A;
-    color: white;
-    border: 1px solid #10243A;
-    border-radius: 8px;
-    min-height: 44px;
-    font-weight: 600;
-    transition: 0.2s;
-}
-
-.stButton > button:hover,
-.stFormSubmitButton > button:hover {
-    background: #C5A46D;
-    border-color: #C5A46D;
-    color: #10243A;
+    margin-top: 15px;
 }
 
 /* INPUTS */
+
 div[data-baseweb="input"] > div,
 div[data-baseweb="select"] > div {
     background: white;
     border-radius: 8px;
 }
 
-/* INFO CARDS */
+.stNumberInput label,
+.stSelectbox label {
+    color: var(--navy);
+    font-weight: 600;
+}
+
+/* BUTTONS */
+
+.stButton > button,
+.stFormSubmitButton > button {
+    background: var(--navy);
+    color: white;
+
+    border: 1px solid var(--navy);
+    border-radius: 8px;
+
+    min-height: 45px;
+
+    font-weight: 600;
+    transition: 0.2s;
+}
+
+.stButton > button:hover,
+.stFormSubmitButton > button:hover {
+    background: var(--gold);
+    color: var(--navy);
+    border-color: var(--gold);
+}
+
+/* INFO */
+
 .info-card {
     background: white;
-    border: 1px solid #E8E4DC;
+    border: 1px solid var(--border);
     border-radius: 12px;
-    padding: 20px;
+    padding: 22px;
     height: 100%;
 }
 
 .info-title {
-    color: #10243A;
+    color: var(--navy);
     font-weight: 700;
-    font-size: 15px;
+    font-size: 16px;
 }
 
 .info-text {
-    color: #7B8794;
-    font-size: 12px;
+    color: var(--muted);
+    font-size: 13px;
     line-height: 1.8;
-    margin-top: 8px;
+    margin-top: 10px;
 }
 
 /* FOOTER */
+
 .footer {
-    border-top: 1px solid #E3DED4;
-    margin-top: 40px;
+    border-top: 1px solid var(--border);
+    margin-top: 45px;
     padding-top: 25px;
     text-align: center;
     color: #929AA4;
@@ -283,28 +415,76 @@ div[data-baseweb="select"] > div {
     letter-spacing: 1.5px;
 }
 
-h1, h2, h3 {
-    color: #10243A !important;
+.footer-logo {
+    font-size: 24px;
+    color: var(--navy);
+    font-weight: 800;
+    letter-spacing: 5px;
 }
 
+/* RESPONSIVE */
+
 @media(max-width: 700px) {
-    .hero {
-        padding: 24px;
+
+    .block-container {
+        padding-left: 1rem;
+        padding-right: 1rem;
     }
-    .hero-title {
-        font-size: 27px;
+
+    .brand {
+        padding: 20px;
     }
+
+    .brand-logo {
+        font-size: 25px;
+    }
+
     .brand-right {
         display: none;
     }
+
+    .hero {
+        padding: 25px;
+        min-height: 230px;
+    }
+
+    .hero-title {
+        font-size: 30px;
+    }
+
+    .page-title {
+        font-size: 27px;
+    }
+
+    .overview-link {
+        min-height: 210px;
+    }
+
+    .calculator-card {
+        padding: 18px;
+    }
+
+    .result-number {
+        font-size: 27px;
+    }
+
+    div[role="radiogroup"] {
+        gap: 3px;
+        padding: 10px;
+    }
+
+    div[role="radiogroup"] label {
+        padding: 8px;
+    }
 }
+
 </style>
 """, unsafe_allow_html=True)
 
 
-# =====================================================
+# =========================================================
 # 3. SESSION STATE
-# =====================================================
+# =========================================================
 
 if "history" not in st.session_state:
     st.session_state.history = []
@@ -316,21 +496,26 @@ if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
 
 
-# =====================================================
-# 4. HELPER FUNCTIONS
-# =====================================================
+# =========================================================
+# 4. HÀM XỬ LÝ
+# =========================================================
 
 def format_money(value):
     return f"{value:,.0f} VNĐ"
 
 
-def calculate_savings(principal, rate, months):
+def calculate_savings(principal, annual_rate, months):
     """
-    Lãi đơn:
-    Tiền lãi = Tiền gốc x Lãi suất năm / 12 x Số tháng
+    Công thức lãi đơn:
+    Tiền lãi = Gốc x Lãi suất năm x Số tháng / 12
     """
 
-    interest = principal * (rate / 100) / 12 * months
+    interest = (
+        principal
+        * (annual_rate / 100)
+        * months / 12
+    )
+
     total = principal + interest
 
     return interest, total
@@ -343,21 +528,39 @@ def get_api_key():
         return os.getenv("GEMINI_API_KEY", "")
 
 
-# =====================================================
-# 5. HEADER AND NAVIGATION
-# =====================================================
+def go_to_page(page_name):
+    st.query_params["page"] = page_name
+    st.rerun()
+
+
+# =========================================================
+# 5. HEADER
+# =========================================================
 
 st.markdown("""
 <div class="brand">
+
     <div>
-        <div class="brand-logo">NOVA<span>.</span></div>
-        <div class="brand-caption">DIGITAL BANKING</div>
+        <div class="brand-logo">
+            NOVA<span>.</span>
+        </div>
+
+        <div class="brand-caption">
+            DIGITAL BANKING
+        </div>
     </div>
+
     <div class="brand-right">
         SMART SAVINGS EXPERIENCE
     </div>
+
 </div>
 """, unsafe_allow_html=True)
+
+
+# =========================================================
+# 6. NAVIGATION - THANH CÔNG CỤ NGANG
+# =========================================================
 
 pages = [
     "Tổng quan",
@@ -383,7 +586,7 @@ if current_route not in page_map.values():
 current_index = list(page_map.values()).index(current_route)
 
 page = st.radio(
-    "Menu",
+    "Điều hướng",
     pages,
     index=current_index,
     horizontal=True,
@@ -398,100 +601,139 @@ if route != current_route:
     st.rerun()
 
 
-# =====================================================
-# 6. OVERVIEW
-# =====================================================
+# =========================================================
+# 7. TRANG TỔNG QUAN
+# =========================================================
 
 if route == "overview":
 
     st.markdown("""
     <div class="hero">
-        <div class="hero-label">WELCOME TO NOVA BANK</div>
+
+        <div class="hero-label">
+            WELCOME TO NOVA BANK
+        </div>
+
         <div class="hero-title">
-            Save Smarter.<br>Live Better.
+            Save Smarter.<br>
+            Live Better.
         </div>
+
         <div class="hero-text">
-            Công cụ hỗ trợ tính toán lãi suất tiền gửi tiết kiệm,
-            giúp bạn dễ dàng ước tính khoản tiền nhận được khi đến hạn.
+            NOVA BANK mang đến trải nghiệm tính toán tiền gửi
+            tiết kiệm đơn giản, trực quan và hiện đại.
+            Khám phá các tiện ích để hiểu rõ hơn về khoản
+            tiền tiết kiệm của bạn.
         </div>
+
     </div>
     """, unsafe_allow_html=True)
 
-    st.markdown(
-        '<div class="page-title">Chào mừng đến với NOVA BANK</div>',
-        unsafe_allow_html=True
-    )
+    st.markdown("""
+    <div class="page-title">
+        Chào mừng đến với NOVA BANK
+    </div>
 
-    st.markdown(
-        '<div class="page-subtitle">'
-        'Khám phá các tiện ích quản lý và tìm hiểu tiền gửi tiết kiệm.'
-        '</div>',
-        unsafe_allow_html=True
-    )
+    <div class="page-subtitle">
+        Khám phá các tiện ích quản lý và tìm hiểu tiền gửi tiết kiệm.
+    </div>
+    """, unsafe_allow_html=True)
 
-    c1, c2 = st.columns(2)
+    # HÀNG 1
 
-    with c1:
-        with st.container(border=True):
-            st.markdown("### ◈ Tính lãi tiết kiệm")
-            st.write(
-                "Nhập số tiền gửi, lãi suất và kỳ hạn để "
-                "ước tính tiền lãi và tổng tiền nhận được."
-            )
-            if st.button(
-                "Mở công cụ tính lãi →",
-                key="open_calculator",
-                use_container_width=True
-            ):
-                st.query_params["page"] = "calculator"
-                st.rerun()
+    col1, col2 = st.columns(2, gap="large")
 
-    with c2:
-        with st.container(border=True):
-            st.markdown("### ◈ NOVA AI Assistant")
-            st.write(
-                "Trò chuyện với trợ lý AI để tìm hiểu "
-                "công thức và kiến thức tiết kiệm."
-            )
-            if st.button(
-                "Trò chuyện với NOVA AI →",
-                key="open_ai",
-                use_container_width=True
-            ):
-                st.query_params["page"] = "ai"
-                st.rerun()
+    with col1:
 
-    c3, c4 = st.columns(2)
+        st.markdown("""
+        <a href="?page=calculator" class="overview-link">
 
-    with c3:
-        with st.container(border=True):
-            st.markdown("### ◈ Lịch sử tính toán")
-            st.write(
-                "Xem lại các kết quả tính toán trong "
-                "phiên làm việc hiện tại."
-            )
-            if st.button(
-                "Xem lịch sử →",
-                key="open_history",
-                use_container_width=True
-            ):
-                st.query_params["page"] = "history"
-                st.rerun()
+            <div>
+                <h2>◇ Tính lãi tiết kiệm</h2>
 
-    with c4:
-        with st.container(border=True):
-            st.markdown("### ◈ Kiến thức tài chính")
-            st.write(
-                "Tìm hiểu lãi suất, tiền gửi có kỳ hạn "
-                "và công thức tính tiền lãi."
-            )
-            if st.button(
-                "Khám phá kiến thức →",
-                key="open_guide",
-                use_container_width=True
-            ):
-                st.query_params["page"] = "guide"
-                st.rerun()
+                <p>
+                    Nhập số tiền gửi, lãi suất và kỳ hạn để
+                    ước tính tiền lãi và tổng tiền nhận được
+                    khi đến hạn.
+                </p>
+            </div>
+
+            <div class="card-action">
+                Mở công cụ tính lãi →
+            </div>
+
+        </a>
+        """, unsafe_allow_html=True)
+
+    with col2:
+
+        st.markdown("""
+        <a href="?page=ai" class="overview-link">
+
+            <div>
+                <h2>◇ NOVA AI Assistant</h2>
+
+                <p>
+                    Trò chuyện với trợ lý AI để tìm hiểu
+                    công thức, lãi suất và kiến thức
+                    tiết kiệm cơ bản.
+                </p>
+            </div>
+
+            <div class="card-action">
+                Trò chuyện với NOVA AI →
+            </div>
+
+        </a>
+        """, unsafe_allow_html=True)
+
+    # HÀNG 2
+
+    col3, col4 = st.columns(2, gap="large")
+
+    with col3:
+
+        st.markdown("""
+        <a href="?page=history" class="overview-link">
+
+            <div>
+                <h2>◇ Lịch sử tính toán</h2>
+
+                <p>
+                    Theo dõi và xem lại các kết quả tính toán
+                    tiền gửi trong phiên làm việc hiện tại.
+                </p>
+            </div>
+
+            <div class="card-action">
+                Xem lịch sử →
+            </div>
+
+        </a>
+        """, unsafe_allow_html=True)
+
+    with col4:
+
+        st.markdown("""
+        <a href="?page=guide" class="overview-link">
+
+            <div>
+                <h2>◇ Kiến thức tài chính</h2>
+
+                <p>
+                    Tìm hiểu về lãi suất, tiền gửi có kỳ hạn,
+                    tiền gửi không kỳ hạn và công thức tính lãi.
+                </p>
+            </div>
+
+            <div class="card-action">
+                Khám phá kiến thức →
+            </div>
+
+        </a>
+        """, unsafe_allow_html=True)
+
+    # KẾT QUẢ GẦN NHẤT
 
     if st.session_state.latest_result:
 
@@ -499,195 +741,224 @@ if route == "overview":
 
         r = st.session_state.latest_result
 
-        a, b = st.columns(2)
+        col_a, col_b = st.columns(2)
 
-        a.metric(
-            "Tiền lãi dự kiến",
-            format_money(r["interest"])
-        )
+        with col_a:
+            st.metric(
+                "Tiền lãi dự kiến",
+                format_money(r["interest"])
+            )
 
-        b.metric(
-            "Tổng tiền đến hạn",
-            format_money(r["total"])
-        )
+        with col_b:
+            st.metric(
+                "Tổng tiền đến hạn",
+                format_money(r["total"])
+            )
 
 
-# =====================================================
-# 7. SAVINGS CALCULATOR
-# =====================================================
+# =========================================================
+# 8. TRANG TÍNH LÃI TIẾT KIỆM - FULL WIDTH
+# =========================================================
 
 elif route == "calculator":
 
-    st.markdown(
-        '<div class="page-title">Công cụ tính lãi tiền gửi tiết kiệm</div>',
-        unsafe_allow_html=True
-    )
+    st.markdown("""
+    <div class="page-title">
+        Công cụ tính lãi tiền gửi tiết kiệm
+    </div>
 
-    st.markdown(
-        '<div class="page-subtitle">'
-        'Nhập thông tin khoản tiền gửi để ước tính số tiền lãi '
-        'và tổng số tiền nhận được khi đến hạn.'
-        '</div>',
-        unsafe_allow_html=True
-    )
+    <div class="page-subtitle">
+        Nhập thông tin khoản tiền gửi để ước tính số tiền lãi
+        và tổng số tiền nhận được khi đến hạn.
+    </div>
+    """, unsafe_allow_html=True)
 
-    left, right = st.columns([1, 1], gap="large")
+    # FORM TOÀN CHIỀU NGANG
 
-    with left:
+    with st.container(border=True):
 
-        with st.container(border=True):
+        st.markdown("### Thông tin tiền gửi")
 
-            st.markdown("### Thông tin tiền gửi")
+        with st.form("calculator_form"):
 
-            with st.form("calculator_form"):
+            col1, col2, col3 = st.columns(
+                [2, 1, 1],
+                gap="large"
+            )
+
+            with col1:
 
                 principal = st.number_input(
-                    "Số tiền gửi (VNĐ) *",
+                    "Số tiền gửi (VNĐ)",
                     min_value=0,
                     value=50000000,
                     step=1000000,
                     format="%d"
                 )
 
+            with col2:
+
                 rate = st.number_input(
-                    "Lãi suất gửi (%/năm) *",
+                    "Lãi suất (%/năm)",
                     min_value=0.0,
                     value=6.0,
                     step=0.1,
                     format="%.2f"
                 )
 
-                months = st.number_input(
-                    "Kỳ hạn gửi (tháng) *",
-                    min_value=1,
-                    max_value=600,
-                    value=12,
-                    step=1
-                )
+            with col3:
 
-                submitted = st.form_submit_button(
-                    "TÍNH TIỀN GỬI",
-                    use_container_width=True
+                months = st.selectbox(
+                    "Kỳ hạn gửi",
+                    [1, 2, 3, 6, 9, 12, 18, 24, 36],
+                    index=5,
+                    format_func=lambda x: f"{x} tháng"
                 )
 
             st.caption(
-                "(*) Nội dung bắt buộc. Lãi suất được nhập theo năm."
+                "Nhập số tiền gốc, lãi suất năm và kỳ hạn gửi."
             )
 
-            if submitted:
-
-                if principal <= 0:
-                    st.error("Vui lòng nhập số tiền gửi lớn hơn 0.")
-
-                else:
-
-                    interest, total = calculate_savings(
-                        principal,
-                        rate,
-                        months
-                    )
-
-                    result = {
-                        "principal": principal,
-                        "rate": rate,
-                        "months": months,
-                        "interest": interest,
-                        "total": total,
-                        "date": datetime.now().strftime(
-                            "%d/%m/%Y %H:%M"
-                        )
-                    }
-
-                    st.session_state.latest_result = result
-                    st.session_state.history.insert(0, result)
-
-                    st.success("Đã tính toán thành công!")
-
-    with right:
-
-        st.markdown("### Kết quả tính toán")
-
-        if st.session_state.latest_result:
-
-            r = st.session_state.latest_result
-
-            st.markdown(f"""
-            <div class="result-card">
-                <div class="result-label">
-                    SỐ TIỀN LÃI NHẬN ĐƯỢC
-                </div>
-
-                <div class="result-number">
-                    {format_money(r['interest'])}
-                </div>
-
-                <div class="result-caption">
-                    Tiền lãi dự kiến khi kết thúc kỳ hạn
-                </div>
-
-                <hr style="border-color:rgba(255,255,255,0.2);
-                           margin-top:22px;margin-bottom:20px;">
-
-                <div class="result-row">
-                    <span>Số tiền gốc</span>
-                    <b>{format_money(r['principal'])}</b>
-                </div>
-
-                <div class="result-row">
-                    <span>Lãi suất</span>
-                    <b>{r['rate']:.2f}%/năm</b>
-                </div>
-
-                <div class="result-row">
-                    <span>Kỳ hạn</span>
-                    <b>{r['months']} tháng</b>
-                </div>
-
-                <hr style="border-color:rgba(255,255,255,0.2);
-                           margin-top:20px;margin-bottom:18px;">
-
-                <div class="result-label">
-                    TỔNG TIỀN NHẬN ĐƯỢC KHI ĐẾN HẠN
-                </div>
-
-                <div class="result-number">
-                    {format_money(r['total'])}
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-            st.download_button(
-                "Tải kết quả dưới dạng CSV",
-                data=pd.DataFrame([{
-                    "Tiền gốc": r["principal"],
-                    "Lãi suất (%/năm)": r["rate"],
-                    "Kỳ hạn (tháng)": r["months"],
-                    "Tiền lãi": r["interest"],
-                    "Tổng tiền": r["total"],
-                    "Thời gian": r["date"]
-                }]).to_csv(index=False).encode("utf-8-sig"),
-                file_name="nova_bank_result.csv",
-                mime="text/csv",
+            submitted = st.form_submit_button(
+                "TÍNH TIỀN GỬI",
                 use_container_width=True
             )
 
-        else:
+        if submitted:
 
-            st.info(
-                "Kết quả sẽ xuất hiện tại đây sau khi bạn "
-                "nhấn nút TÍNH TIỀN GỬI."
-            )
+            if principal <= 0:
+
+                st.error(
+                    "Vui lòng nhập số tiền gửi lớn hơn 0."
+                )
+
+            else:
+
+                interest, total = calculate_savings(
+                    principal,
+                    rate,
+                    months
+                )
+
+                result = {
+                    "principal": principal,
+                    "rate": rate,
+                    "months": months,
+                    "interest": interest,
+                    "total": total,
+                    "date": datetime.now().strftime(
+                        "%d/%m/%Y %H:%M"
+                    )
+                }
+
+                st.session_state.latest_result = result
+
+                st.session_state.history.insert(
+                    0,
+                    result
+                )
+
+                st.success(
+                    "Đã tính toán thành công!"
+                )
+
+    # KẾT QUẢ FULL WIDTH
+
+    if st.session_state.latest_result:
+
+        r = st.session_state.latest_result
+
+        st.markdown("### Kết quả tính toán")
+
+        st.markdown(f"""
+        <div class="calculator-result">
+
+            <div class="result-label">
+                SỐ TIỀN LÃI NHẬN ĐƯỢC
+            </div>
+
+            <div class="result-number">
+                {format_money(r['interest'])}
+            </div>
+
+            <div class="result-caption">
+                Tiền lãi dự kiến khi kết thúc kỳ hạn
+            </div>
+
+            <hr style="
+                border-color:rgba(255,255,255,0.2);
+                margin:25px 0;
+            ">
+
+            <div class="result-row">
+                <span>Số tiền gốc ban đầu</span>
+                <b>{format_money(r['principal'])}</b>
+            </div>
+
+            <div class="result-row">
+                <span>Lãi suất áp dụng</span>
+                <b>{r['rate']:.2f}%/năm</b>
+            </div>
+
+            <div class="result-row">
+                <span>Kỳ hạn gửi</span>
+                <b>{r['months']} tháng</b>
+            </div>
+
+            <hr style="
+                border-color:rgba(255,255,255,0.2);
+                margin:25px 0;
+            ">
+
+            <div class="result-label">
+                TỔNG TIỀN NHẬN ĐƯỢC KHI ĐẾN HẠN
+            </div>
+
+            <div class="result-number">
+                {format_money(r['total'])}
+            </div>
+
+        </div>
+        """, unsafe_allow_html=True)
+
+        export_data = pd.DataFrame([{
+            "Tiền gốc": r["principal"],
+            "Lãi suất (%/năm)": r["rate"],
+            "Kỳ hạn (tháng)": r["months"],
+            "Tiền lãi": r["interest"],
+            "Tổng tiền": r["total"],
+            "Thời gian": r["date"]
+        }])
+
+        st.download_button(
+            "↓ Tải kết quả tính toán (CSV)",
+            data=export_data.to_csv(
+                index=False
+            ).encode("utf-8-sig"),
+            file_name="NOVA_BANK_result.csv",
+            mime="text/csv"
+        )
+
+    else:
+
+        st.info(
+            "Kết quả tính toán sẽ xuất hiện tại đây "
+            "sau khi bạn nhập thông tin và nhấn TÍNH TIỀN GỬI."
+        )
+
+    # CÔNG THỨC
 
     st.markdown("---")
 
-    st.markdown("### Công thức tính lãi suất tiết kiệm")
-
-    st.markdown("""
-    **Số tiền lãi tiết kiệm = Số tiền gửi × Lãi suất (% năm) / 12 × Kỳ hạn gửi**
-    """)
+    st.markdown(
+        '<div class="section-title">'
+        'Công thức tính lãi suất tiết kiệm'
+        '</div>',
+        unsafe_allow_html=True
+    )
 
     st.latex(
-        r"I=P\\times\\frac{r}{12}\\times n"
+        r"I=P\\times\\frac{r}{100}\\times\\frac{n}{12}"
     )
 
     st.markdown("""
@@ -702,44 +973,42 @@ elif route == "calculator":
     with st.expander("Xem ví dụ minh họa"):
 
         st.write(
-            "Bạn gửi 50.000.000 VNĐ trong 12 tháng "
+            "Giả sử bạn gửi 50.000.000 VNĐ trong 12 tháng "
             "với lãi suất 6%/năm."
         )
 
         st.latex(
-            r"I=50.000.000\\times\\frac{6}{100}\\div12\\times12"
+            r"I=50.000.000\\times\\frac{6}{100}\\times\\frac{12}{12}"
         )
 
         st.success(
-            "Tiền lãi = 3.000.000 VNĐ. "
-            "Tổng tiền đến hạn = 53.000.000 VNĐ."
+            "Tiền lãi dự kiến: 3.000.000 VNĐ. "
+            "Tổng tiền nhận được: 53.000.000 VNĐ."
         )
 
     st.warning(
-        "Kết quả chỉ mang tính chất tham khảo, sử dụng phương pháp "
-        "tính lãi đơn và giả định trả lãi cuối kỳ. "
-        "Số tiền thực tế có thể khác do quy tắc tính ngày, "
-        "làm tròn, lịch trả lãi và chính sách của từng ngân hàng."
+        "Kết quả chỉ mang tính chất tham khảo theo phương pháp "
+        "lãi đơn. Tiền lãi thực tế có thể khác do cách tính ngày, "
+        "làm tròn và chính sách trả lãi của từng ngân hàng."
     )
 
 
-# =====================================================
-# 8. NOVA AI
-# =====================================================
+# =========================================================
+# 9. TRANG NOVA AI
+# =========================================================
 
 elif route == "ai":
 
-    st.markdown(
-        '<div class="page-title">NOVA AI Assistant</div>',
-        unsafe_allow_html=True
-    )
+    st.markdown("""
+    <div class="page-title">
+        NOVA AI Assistant
+    </div>
 
-    st.markdown(
-        '<div class="page-subtitle">'
-        'Trợ lý hỗ trợ giải thích công thức và kiến thức tiền gửi.'
-        '</div>',
-        unsafe_allow_html=True
-    )
+    <div class="page-subtitle">
+        Trợ lý AI hỗ trợ giải thích kiến thức và công thức
+        liên quan đến tiền gửi tiết kiệm.
+    </div>
+    """, unsafe_allow_html=True)
 
     api_key = get_api_key()
 
@@ -753,15 +1022,23 @@ elif route == "ai":
     elif not api_key:
 
         st.warning(
-            "Chưa cấu hình GEMINI_API_KEY trong Streamlit Secrets."
+            "Bạn chưa cấu hình GEMINI_API_KEY."
+        )
+
+        st.info(
+            "Hãy tạo API Key trong Google AI Studio "
+            "và thêm vào file .streamlit/secrets.toml."
         )
 
     else:
 
-        for msg in st.session_state.chat_history:
+        # HIỂN THỊ LỊCH SỬ CHAT
 
-            with st.chat_message(msg["role"]):
-                st.markdown(msg["content"])
+        for message in st.session_state.chat_history:
+
+            with st.chat_message(message["role"]):
+
+                st.markdown(message["content"])
 
         question = st.chat_input(
             "Nhập câu hỏi về tiết kiệm..."
@@ -777,12 +1054,15 @@ elif route == "ai":
             with st.chat_message("user"):
                 st.markdown(question)
 
+            # THÔNG TIN KẾT QUẢ TÍNH TOÁN
+
             r = st.session_state.latest_result
 
             if r:
 
                 context = f"""
-                Kết quả tính gần nhất:
+                Kết quả tính toán gần nhất:
+
                 Tiền gốc: {format_money(r['principal'])}
                 Lãi suất: {r['rate']}%/năm
                 Kỳ hạn: {r['months']} tháng
@@ -792,18 +1072,22 @@ elif route == "ai":
 
             else:
 
-                context = "Người dùng chưa tính tiền gửi."
+                context = (
+                    "Người dùng chưa thực hiện tính toán tiền gửi."
+                )
 
             system_instruction = f"""
-            Bạn là NOVA AI, trợ lý kiến thức tiết kiệm.
+            Bạn là NOVA AI, trợ lý kiến thức tiết kiệm của NOVA BANK.
 
-            Hãy:
-            - Trả lời bằng tiếng Việt.
-            - Giải thích rõ ràng, dễ hiểu.
-            - Hỗ trợ công thức và khái niệm lãi suất.
-            - Không tự bịa lãi suất ngân hàng.
-            - Không yêu cầu mật khẩu hoặc mã OTP.
-            - Không khẳng định kết quả tham khảo là cam kết ngân hàng.
+            Nhiệm vụ:
+            1. Trả lời bằng tiếng Việt.
+            2. Giải thích dễ hiểu, rõ ràng.
+            3. Hỗ trợ giải thích lãi suất và công thức tính lãi.
+            4. Không tự bịa lãi suất của ngân hàng.
+            5. Không yêu cầu mật khẩu, mã OTP hoặc thông tin đăng nhập.
+            6. Không đưa ra cam kết lợi nhuận.
+            7. Nếu người dùng hỏi kết quả tính toán,
+               hãy dựa trên dữ liệu bên dưới.
 
             {context}
             """
@@ -812,17 +1096,21 @@ elif route == "ai":
 
                 with st.chat_message("assistant"):
 
-                    with st.spinner("NOVA AI đang suy nghĩ..."):
+                    with st.spinner(
+                        "NOVA AI đang xử lý câu hỏi..."
+                    ):
 
-                        client = genai.Client(api_key=api_key)
+                        client = genai.Client(
+                            api_key=api_key
+                        )
 
                         contents = []
 
-                        for msg in st.session_state.chat_history:
+                        for message in st.session_state.chat_history:
 
                             role = (
                                 "model"
-                                if msg["role"] == "assistant"
+                                if message["role"] == "assistant"
                                 else "user"
                             )
 
@@ -831,7 +1119,7 @@ elif route == "ai":
                                     role=role,
                                     parts=[
                                         types.Part.from_text(
-                                            text=msg["content"]
+                                            text=message["content"]
                                         )
                                     ]
                                 )
@@ -846,8 +1134,9 @@ elif route == "ai":
                             )
                         )
 
-                        answer = response.text or (
-                            "NOVA AI chưa tạo được câu trả lời."
+                        answer = (
+                            response.text
+                            or "NOVA AI chưa tạo được câu trả lời."
                         )
 
                         st.markdown(answer)
@@ -860,43 +1149,46 @@ elif route == "ai":
             except Exception as e:
 
                 st.error(
-                    "Không thể kết nối AI. "
-                    "Hãy kiểm tra API Key, model và hạn mức."
+                    "Không thể kết nối NOVA AI. "
+                    "Vui lòng kiểm tra API Key, tên model "
+                    "và hạn mức sử dụng."
                 )
 
                 st.caption(str(e))
 
-        if st.button("Xóa lịch sử trò chuyện"):
+        if st.button(
+            "🗑 Xóa lịch sử trò chuyện",
+            use_container_width=False
+        ):
 
             st.session_state.chat_history = []
             st.rerun()
 
 
-# =====================================================
-# 9. HISTORY
-# =====================================================
+# =========================================================
+# 10. TRANG LỊCH SỬ
+# =========================================================
 
 elif route == "history":
 
-    st.markdown(
-        '<div class="page-title">Lịch sử tính toán</div>',
-        unsafe_allow_html=True
-    )
+    st.markdown("""
+    <div class="page-title">
+        Lịch sử tính toán
+    </div>
 
-    st.markdown(
-        '<div class="page-subtitle">'
-        'Các phép tính đã thực hiện trong phiên sử dụng hiện tại.'
-        '</div>',
-        unsafe_allow_html=True
-    )
+    <div class="page-subtitle">
+        Theo dõi và xem lại những kết quả tính toán
+        trong phiên sử dụng hiện tại.
+    </div>
+    """, unsafe_allow_html=True)
 
     if st.session_state.history:
 
-        rows = []
+        history_data = []
 
         for r in st.session_state.history:
 
-            rows.append({
+            history_data.append({
                 "Thời gian": r["date"],
                 "Tiền gốc": format_money(r["principal"]),
                 "Lãi suất": f"{r['rate']:.2f}%/năm",
@@ -906,12 +1198,26 @@ elif route == "history":
             })
 
         st.dataframe(
-            pd.DataFrame(rows),
+            pd.DataFrame(history_data),
             use_container_width=True,
             hide_index=True
         )
 
-        if st.button("Xóa lịch sử tính toán"):
+        history_csv = pd.DataFrame(history_data)
+
+        st.download_button(
+            "↓ Tải lịch sử tính toán",
+            data=history_csv.to_csv(
+                index=False
+            ).encode("utf-8-sig"),
+            file_name="NOVA_BANK_history.csv",
+            mime="text/csv"
+        )
+
+        if st.button(
+            "Xóa toàn bộ lịch sử",
+            use_container_width=False
+        ):
 
             st.session_state.history = []
             st.session_state.latest_result = None
@@ -920,83 +1226,124 @@ elif route == "history":
     else:
 
         st.info(
-            "Bạn chưa thực hiện phép tính nào."
+            "Bạn chưa thực hiện phép tính nào. "
+            "Hãy sử dụng công cụ tính lãi để tạo lịch sử."
         )
 
+        if st.button("Đi đến công cụ tính lãi →"):
 
-# =====================================================
-# 10. FINANCIAL KNOWLEDGE
-# =====================================================
+            go_to_page("calculator")
+
+
+# =========================================================
+# 11. TRANG KIẾN THỨC TÀI CHÍNH
+# =========================================================
 
 elif route == "guide":
 
-    st.markdown(
-        '<div class="page-title">Kiến thức tiền gửi tiết kiệm</div>',
-        unsafe_allow_html=True
-    )
+    st.markdown("""
+    <div class="page-title">
+        Kiến thức tài chính
+    </div>
 
-    st.markdown(
-        '<div class="page-subtitle">'
-        'Một số khái niệm cơ bản giúp bạn hiểu cách tính tiền gửi.'
-        '</div>',
-        unsafe_allow_html=True
-    )
+    <div class="page-subtitle">
+        Tìm hiểu những khái niệm cơ bản về tiền gửi tiết kiệm
+        và cách tính tiền lãi.
+    </div>
+    """, unsafe_allow_html=True)
 
-    with st.expander("1. Lãi suất tiết kiệm là gì?"):
+    with st.container(border=True):
+
+        st.markdown("### 01. Lãi suất tiết kiệm là gì?")
 
         st.write(
-            "Là tỷ lệ phần trăm tiền lãi mà người gửi nhận được "
-            "dựa trên số tiền gửi và thời gian gửi."
+            "Lãi suất tiết kiệm là tỷ lệ phần trăm tiền lãi "
+            "mà người gửi nhận được dựa trên số tiền gửi "
+            "và thời gian gửi tại ngân hàng."
         )
 
-    with st.expander("2. Tiền gửi có kỳ hạn là gì?"):
+    with st.container(border=True):
+
+        st.markdown("### 02. Tiền gửi có kỳ hạn")
 
         st.write(
             "Là hình thức gửi tiền với thời gian gửi được "
-            "thỏa thuận trước giữa người gửi và ngân hàng."
+            "thỏa thuận trước giữa khách hàng và ngân hàng. "
+            "Kỳ hạn có thể là 1 tháng, 3 tháng, 6 tháng, "
+            "12 tháng hoặc các kỳ hạn khác."
         )
 
-    with st.expander("3. Tiền gửi không kỳ hạn là gì?"):
+    with st.container(border=True):
+
+        st.markdown("### 03. Tiền gửi không kỳ hạn")
 
         st.write(
             "Là hình thức gửi tiền không xác định kỳ hạn cố định. "
-            "Lãi suất và điều kiện áp dụng tùy theo ngân hàng."
+            "Khách hàng có thể rút tiền linh hoạt theo điều kiện "
+            "của ngân hàng. Lãi suất thường khác với tiền gửi "
+            "có kỳ hạn."
         )
 
-    with st.expander("4. Công thức tính lãi đơn"):
+    with st.container(border=True):
+
+        st.markdown("### 04. Công thức tính lãi đơn")
 
         st.latex(
-            r"I=P\\times\\frac{r}{12}\\times n"
+            r"I=P\\times\\frac{r}{100}\\times\\frac{n}{12}"
         )
 
+        st.write("""
+        - I: Tiền lãi.
+        - P: Tiền gốc.
+        - r: Lãi suất năm.
+        - n: Số tháng gửi.
+        """)
+
+    with st.container(border=True):
+
+        st.markdown("### 05. Ví dụ thực tế")
+
         st.write(
-            "Công thức này được sử dụng trong công cụ tính toán "
-            "NOVA BANK để ước tính tiền lãi theo tháng."
+            "Giả sử bạn gửi 100 triệu đồng trong 6 tháng "
+            "với lãi suất 5%/năm."
+        )
+
+        st.latex(
+            r"I=100.000.000\\times\\frac{5}{100}\\times\\frac{6}{12}"
+        )
+
+        st.success(
+            "Tiền lãi dự kiến: 2.500.000 VNĐ."
         )
 
     st.info(
-        "Các thông tin trong mục này phục vụ mục đích học tập "
-        "và tham khảo."
+        "Nội dung mang tính chất học tập và tham khảo. "
+        "Điều kiện tiền gửi thực tế tùy thuộc từng ngân hàng."
     )
 
 
-# =====================================================
-# 11. FOOTER
-# =====================================================
+# =========================================================
+# 12. FOOTER
+# =========================================================
 
 st.markdown("""
 <div class="footer">
-    <div style="font-size:22px;color:#10243A;
-                font-weight:800;letter-spacing:4px;">
+
+    <div class="footer-logo">
         NOVA<span style="color:#C5A46D;">.</span>
     </div>
 
-    <div style="margin-top:8px;">
+    <div style="margin-top:10px;">
         DIGITAL BANKING EXPERIENCE
     </div>
 
-    <div style="margin-top:8px;">
+    <div style="margin-top:10px;">
         © 2026 NOVA BANK · SMART SAVINGS CALCULATOR
     </div>
+
+    <div style="margin-top:8px;">
+        SIMPLICITY · TRANSPARENCY · SMART SAVINGS
+    </div>
+
 </div>
 """, unsafe_allow_html=True)
