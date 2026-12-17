@@ -8,23 +8,17 @@ from google import genai
 from google.genai import types
 
 
-# =====================================================
-# 1. PAGE CONFIGURATION
-# =====================================================
+# =========================================================
+# 1. CONFIGURATION
+# =========================================================
 
 st.set_page_config(
-    page_title="NOVA BANK | Digital Savings",
+    page_title="NOVA BANK | Digital Banking",
     page_icon="🏦",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="collapsed"
 )
 
-GEMINI_MODEL = os.getenv(
-    "GEMINI_MODEL",
-    "gemini-3.5-flash-lite"
-)
-
-# Luxury Minimalist color palette
 NAVY = "#10243A"
 NAVY_LIGHT = "#1B3550"
 GOLD = "#C5A46D"
@@ -34,16 +28,31 @@ TEXT = "#243447"
 MUTED = "#7B8794"
 GREEN = "#16856B"
 
+GEMINI_MODEL = os.getenv(
+    "GEMINI_MODEL",
+    "gemini-3.5-flash-lite"
+)
 
-# =====================================================
+PAGES = {
+    "Tổng quan": "overview",
+    "Tiết kiệm": "savings",
+    "NOVA AI": "ai",
+    "Lịch sử": "history",
+    "Kiến thức": "guide"
+}
+
+PAGE_LABELS = list(PAGES.keys())
+PAGE_VALUES = list(PAGES.values())
+
+
+# =========================================================
 # 2. CUSTOM CSS
-# =====================================================
+# =========================================================
 
 st.markdown("""
 <style>
 
-/* Import fonts */
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap');
 
 :root {
     --navy: #10243A;
@@ -52,70 +61,120 @@ st.markdown("""
     --text: #243447;
 }
 
-/* Main app */
 .stApp {
     background: #F5F3EE;
     color: #243447;
     font-family: 'DM Sans', sans-serif;
 }
 
-/* Content width */
 .block-container {
-    max-width: 1250px;
-    padding-top: 2rem;
+    max-width: 1280px;
+    padding-top: 1.5rem;
     padding-bottom: 3rem;
 }
 
-/* Sidebar */
-section[data-testid="stSidebar"] {
+/* Hide default Streamlit menu */
+#MainMenu, footer {
+    visibility: hidden;
+}
+
+/* Top brand bar */
+.brand-bar {
     background: #10243A;
-    border-right: 1px solid rgba(197,164,109,0.3);
+    padding: 18px 28px;
+    border-radius: 15px 15px 0 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
 }
 
-section[data-testid="stSidebar"] * {
-    color: #F5F3EE;
+.brand-name {
+    font-size: 27px;
+    color: white;
+    font-weight: 800;
+    letter-spacing: 4px;
 }
 
-section[data-testid="stSidebar"] .stRadio label {
-    color: #E5EAF0;
+.brand-dot {
+    color: #C5A46D;
 }
 
-/* Typography */
-h1, h2, h3 {
+.brand-sub {
+    color: #D7BD91;
+    font-size: 9px;
+    letter-spacing: 3px;
+    margin-top: 3px;
+}
+
+.brand-right {
+    color: #D7BD91;
+    font-size: 10px;
+    letter-spacing: 2px;
+}
+
+/* Navigation */
+div[role="radiogroup"] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: white;
+    border: 1px solid #E8E4DC;
+    border-radius: 0 0 14px 14px;
+    padding: 12px 18px;
+    margin-bottom: 25px;
+}
+
+div[role="radiogroup"] label {
+    border-radius: 8px;
+    padding: 8px 15px;
+    transition: 0.2s;
+}
+
+div[role="radiogroup"] label:hover {
+    background: #F5F3EE;
+}
+
+div[role="radiogroup"] label p {
     color: #10243A !important;
-    font-family: 'DM Sans', sans-serif;
-    font-weight: 700;
+    font-size: 13px;
+    font-weight: 600;
 }
 
-p, label {
-    color: #445466;
+div[role="radiogroup"] label:has(input:checked) {
+    background: #10243A;
+}
+
+div[role="radiogroup"] label:has(input:checked) p {
+    color: white !important;
+}
+
+div[role="radiogroup"] > label > div:first-child {
+    display: none;
 }
 
 /* Hero */
 .hero {
     position: relative;
     overflow: hidden;
-    border-radius: 22px;
-    padding: 48px 46px;
-    min-height: 270px;
-    color: white;
+    border-radius: 20px;
+    padding: 48px;
+    min-height: 280px;
     background:
         linear-gradient(90deg,
-            rgba(10, 28, 47, 0.97) 0%,
-            rgba(16, 36, 58, 0.86) 52%,
-            rgba(16, 36, 58, 0.30) 100%),
+            rgba(10,28,47,0.97),
+            rgba(16,36,58,0.78) 60%,
+            rgba(16,36,58,0.2)),
         url("https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=85");
     background-size: cover;
     background-position: center;
-    box-shadow: 0 12px 32px rgba(16,36,58,0.12);
+    box-shadow: 0 12px 30px rgba(16,36,58,0.12);
 }
 
 .hero-label {
     color: #D7BD91;
-    font-size: 12px;
+    font-size: 11px;
     letter-spacing: 3px;
     font-weight: 700;
-    text-transform: uppercase;
 }
 
 .hero-title {
@@ -123,76 +182,74 @@ p, label {
     font-family: 'Playfair Display', serif;
     font-size: 43px;
     line-height: 1.2;
-    margin-top: 16px;
-    margin-bottom: 12px;
+    margin: 15px 0;
 }
 
 .hero-description {
     color: #E0E7EF;
-    font-size: 15px;
-    max-width: 540px;
+    font-size: 14px;
+    max-width: 560px;
     line-height: 1.8;
 }
 
 .hero-bottom {
-    margin-top: 25px;
     color: #D7BD91;
-    font-size: 12px;
-    letter-spacing: 1.5px;
+    font-size: 11px;
+    letter-spacing: 2px;
+    margin-top: 22px;
 }
 
-/* Section heading */
-.section-heading {
-    font-family: 'Playfair Display', serif;
-    font-size: 27px;
+/* Typography */
+.section-title {
     color: #10243A;
+    font-family: 'Playfair Display', serif;
+    font-size: 29px;
     font-weight: 600;
-    margin-bottom: 5px;
+    margin-top: 25px;
 }
 
-.section-subtitle {
-    font-size: 13px;
+.section-description {
     color: #7B8794;
-    margin-bottom: 22px;
+    font-size: 13px;
+    margin-bottom: 20px;
+}
+
+h1, h2, h3 {
+    color: #10243A !important;
 }
 
 /* Cards */
 div[data-testid="stVerticalBlockBorderWrapper"] {
     background: white;
     border: 1px solid #E8E4DC;
-    border-radius: 16px;
+    border-radius: 15px;
 }
 
 /* Metrics */
 div[data-testid="stMetric"] {
     background: white;
     border: 1px solid #E8E4DC;
-    padding: 20px;
-    border-radius: 15px;
+    border-radius: 14px;
+    padding: 18px;
 }
 
 div[data-testid="stMetricLabel"] {
-    color: #788493;
+    color: #7B8794;
     font-size: 12px;
-    font-weight: 600;
 }
 
 div[data-testid="stMetricValue"] {
     color: #10243A;
-    font-size: 25px;
     font-weight: 700;
+    font-size: 23px;
 }
 
 /* Inputs */
 div[data-baseweb="input"] > div,
 div[data-baseweb="select"] > div {
+    background: white;
     border-radius: 9px;
     border-color: #D8DDE3;
-    background: #FFFFFF;
-}
-
-div[data-baseweb="input"] input {
-    color: #243447;
 }
 
 /* Buttons */
@@ -204,7 +261,7 @@ div[data-baseweb="input"] input {
     border-radius: 9px;
     min-height: 43px;
     font-weight: 600;
-    transition: all 0.2s ease;
+    transition: 0.2s;
 }
 
 .stButton > button:hover,
@@ -214,29 +271,89 @@ div[data-baseweb="input"] input {
     color: #10243A;
 }
 
-/* Gold result card */
-.result-card {
-    background: linear-gradient(135deg, #10243A, #1B3550);
-    padding: 28px;
-    border-radius: 17px;
+/* Clickable image cards */
+.image-card {
+    display: block;
+    position: relative;
+    height: 225px;
+    border-radius: 15px;
+    overflow: hidden;
+    background-size: cover;
+    background-position: center;
+    text-decoration: none !important;
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+    box-shadow: 0 5px 18px rgba(16,36,58,0.12);
+}
+
+.image-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 12px 26px rgba(16,36,58,0.2);
+}
+
+.image-card-overlay {
+    position: absolute;
+    inset: 0;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    background: linear-gradient(
+        0deg,
+        rgba(8,24,40,0.95) 0%,
+        rgba(8,24,40,0.12) 100%
+    );
+}
+
+.image-card-tag {
+    color: #D7BD91;
+    font-size: 10px;
+    letter-spacing: 2px;
+    font-weight: 700;
+}
+
+.image-card-title {
     color: white;
-    margin: 12px 0 20px 0;
+    font-size: 22px;
+    font-weight: 700;
+    margin-top: 6px;
+}
+
+.image-card-description {
+    color: #E3E9EF;
+    font-size: 12px;
+    margin-top: 4px;
+}
+
+.image-card-link {
+    color: #D7BD91;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    margin-top: 13px;
+}
+
+/* Result card */
+.result-card {
+    background: linear-gradient(135deg,#10243A,#1B3550);
+    padding: 28px;
+    border-radius: 16px;
+    color: white;
+    margin-bottom: 20px;
     border: 1px solid rgba(197,164,109,0.5);
 }
 
 .result-label {
     color: #D7BD91;
-    font-size: 12px;
-    letter-spacing: 1.5px;
-    text-transform: uppercase;
+    font-size: 11px;
+    letter-spacing: 2px;
 }
 
 .result-value {
-    font-family: 'Playfair Display', serif;
     color: white;
-    font-size: 35px;
+    font-family: 'Playfair Display', serif;
+    font-size: 32px;
     font-weight: 600;
-    margin: 10px 0;
+    margin: 12px 0;
 }
 
 .result-note {
@@ -252,29 +369,46 @@ div[data-testid="stChatMessage"] {
     padding: 12px;
 }
 
-/* Divider */
-hr {
-    border-color: #E4DED2;
-    margin-top: 30px;
-    margin-bottom: 30px;
-}
-
 /* Footer */
 .footer {
     text-align: center;
     color: #929AA4;
-    font-size: 11px;
-    letter-spacing: 1.2px;
-    padding: 25px 0 10px 0;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    padding: 30px 0 10px;
+}
+
+@media(max-width: 700px) {
+    .hero {
+        padding: 28px;
+        min-height: 240px;
+    }
+
+    .hero-title {
+        font-size: 30px;
+    }
+
+    .brand-right {
+        display: none;
+    }
+
+    div[role="radiogroup"] {
+        gap: 2px;
+        padding: 8px;
+    }
+
+    div[role="radiogroup"] label {
+        padding: 6px 8px;
+    }
 }
 
 </style>
 """, unsafe_allow_html=True)
 
 
-# =====================================================
+# =========================================================
 # 3. HELPER FUNCTIONS
-# =====================================================
+# =========================================================
 
 def money(value):
     return f"{value:,.0f} VNĐ"
@@ -283,16 +417,15 @@ def money(value):
 def convert_interest_rate(rate, unit):
     if unit == "%/năm":
         return rate
-    elif unit == "%/tháng":
+    if unit == "%/tháng":
         return rate * 12
-    elif unit == "%/ngày":
+    if unit == "%/ngày":
         return rate * 365
     return rate
 
 
 def calculate_interest(principal, annual_rate, months):
-    years = months / 12
-    return principal * (annual_rate / 100) * years
+    return principal * (annual_rate / 100) * (months / 12)
 
 
 def get_api_key():
@@ -304,9 +437,29 @@ def get_api_key():
     return key or os.getenv("GEMINI_API_KEY", "")
 
 
-# =====================================================
+def go_to(page):
+    st.query_params["page"] = page
+    st.rerun()
+
+
+def make_card(image, tag, title, description, destination):
+    return f"""
+    <a class="image-card"
+       href="?page={destination}"
+       style="background-image:url('{image}');">
+        <div class="image-card-overlay">
+            <div class="image-card-tag">{tag}</div>
+            <div class="image-card-title">{title}</div>
+            <div class="image-card-description">{description}</div>
+            <div class="image-card-link">KHÁM PHÁ NGAY ↗</div>
+        </div>
+    </a>
+    """
+
+
+# =========================================================
 # 4. SESSION STATE
-# =====================================================
+# =========================================================
 
 if "calculation" not in st.session_state:
     st.session_state.calculation = None
@@ -318,58 +471,50 @@ if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
 
 
-# =====================================================
-# 5. SIDEBAR NAVIGATION
-# =====================================================
+# =========================================================
+# 5. HORIZONTAL NAVIGATION
+# =========================================================
 
-with st.sidebar:
+current_page = st.query_params.get("page", "overview")
 
-    st.markdown("""
-    <div style="padding: 15px 5px 28px 5px;">
-        <div style="font-size: 27px; font-weight: 700;
-                    letter-spacing: 3px; color: #FFFFFF;">
-            NOVA<span style="color:#C5A46D;">.</span>
+if current_page not in PAGE_VALUES:
+    current_page = "overview"
+
+selected_index = PAGE_VALUES.index(current_page)
+
+st.markdown("""
+<div class="brand-bar">
+    <div>
+        <div class="brand-name">
+            NOVA<span class="brand-dot">.</span>
         </div>
-        <div style="font-size: 10px; letter-spacing: 3px;
-                    color: #D7BD91; margin-top: 4px;">
-            DIGITAL BANKING
-        </div>
+        <div class="brand-sub">DIGITAL BANKING</div>
     </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("---")
-
-    page = st.radio(
-        "NAVIGATION",
-        [
-            "Tổng quan",
-            "Tiền gửi tiết kiệm",
-            "Trợ lý NOVA AI",
-            "Lịch sử tính toán"
-        ],
-        label_visibility="visible"
-    )
-
-    st.markdown("---")
-
-    st.markdown("""
-    <div style="padding: 12px 5px;">
-        <div style="font-size: 10px; color: #C5A46D;
-                    letter-spacing: 2px;">NOVA BANKING</div>
-        <div style="font-size: 12px; color: #D9E2EC;
-                    margin-top: 8px; line-height: 1.8;">
-            A refined way to manage<br>
-            your financial future.
-        </div>
+    <div class="brand-right">
+        PRIVATE SAVINGS EXPERIENCE
     </div>
-    """, unsafe_allow_html=True)
+</div>
+""", unsafe_allow_html=True)
 
-    st.caption("Version 1.0.0 | NOVA BANK")
+selected_page = st.radio(
+    "Điều hướng",
+    PAGE_LABELS,
+    index=selected_index,
+    horizontal=True,
+    label_visibility="collapsed",
+    key="top_navigation"
+)
+
+selected_route = PAGES[selected_page]
+
+if selected_route != current_page:
+    st.query_params["page"] = selected_route
+    st.rerun()
 
 
-# =====================================================
+# =========================================================
 # 6. HERO BANNER
-# =====================================================
+# =========================================================
 
 st.markdown("""
 <div class="hero">
@@ -389,21 +534,21 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
-# =====================================================
-# 7. OVERVIEW PAGE
-# =====================================================
+# =========================================================
+# 7. OVERVIEW
+# =========================================================
 
-if page == "Tổng quan":
-
-    st.markdown("<br>", unsafe_allow_html=True)
+if selected_route == "overview":
 
     st.markdown(
-        '<div class="section-heading">Your Financial Overview</div>',
+        '<div class="section-title">Your Financial Overview</div>',
         unsafe_allow_html=True
     )
 
     st.markdown(
-        '<div class="section-subtitle">Tổng quan thông tin tiết kiệm của bạn.</div>',
+        '<div class="section-description">'
+        'Tổng quan và truy cập nhanh các dịch vụ của NOVA BANK.'
+        '</div>',
         unsafe_allow_html=True
     )
 
@@ -413,84 +558,126 @@ if page == "Tổng quan":
 
         c1, c2, c3 = st.columns(3)
 
-        c1.metric(
-            "VỐN BAN ĐẦU",
-            money(r["principal"])
-        )
-
-        c2.metric(
-            "LÃI DỰ KIẾN",
-            money(r["term_interest"])
-        )
-
-        c3.metric(
-            "TỔNG TIỀN CUỐI KỲ",
-            money(r["term_total"])
-        )
-
-        st.markdown("""
-        <div style="background:#FFFFFF; padding:20px;
-                    border-radius:15px; border:1px solid #E8E4DC;">
-            <div style="color:#7B8794; font-size:11px;
-                        letter-spacing:1.5px;">
-                CURRENT SAVINGS PLAN
-            </div>
-            <div style="color:#10243A; font-size:18px;
-                        font-weight:700; margin-top:8px;">
-                Kế hoạch tiền gửi đang được xem gần nhất
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-
-        st.write("")
-        st.info(
-            f"Kỳ hạn: {r['term_months']} tháng · "
-            f"Lãi suất: {r['term_rate']:.2f} {r['term_unit']}"
-        )
+        c1.metric("VỐN BAN ĐẦU", money(r["principal"]))
+        c2.metric("LÃI DỰ KIẾN", money(r["term_interest"]))
+        c3.metric("TỔNG TIỀN CUỐI KỲ", money(r["term_total"]))
 
     else:
 
-        st.info(
-            "Bạn chưa có kết quả tính toán. "
-            "Hãy truy cập mục Tiền gửi tiết kiệm để bắt đầu."
+        c1, c2, c3 = st.columns(3)
+
+        c1.metric("VỐN BAN ĐẦU", "Chưa có dữ liệu")
+        c2.metric("LÃI DỰ KIẾN", "Chưa có dữ liệu")
+        c3.metric("TỔNG TIỀN", "Chưa có dữ liệu")
+
+    st.markdown("<br>", unsafe_allow_html=True)
+
+    st.markdown("### Explore NOVA Services")
+
+    st.caption(
+        "Chọn một hình ảnh bên dưới để truy cập nhanh tiện ích."
+    )
+
+    # Clickable image cards
+    col1, col2 = st.columns(2, gap="large")
+
+    with col1:
+
+        st.markdown(
+            make_card(
+                "https://images.unsplash.com/photo-1579621970563-ebec7560ff3e?auto=format&fit=crop&w=1000&q=85",
+                "01 · SAVINGS",
+                "Smart Savings",
+                "Tính lãi suất và dự kiến khoản tiết kiệm.",
+                "savings"
+            ),
+            unsafe_allow_html=True
+        )
+
+    with col2:
+
+        st.markdown(
+            make_card(
+                "https://images.unsplash.com/photo-1551434678-e076c223a692?auto=format&fit=crop&w=1000&q=85",
+                "02 · ARTIFICIAL INTELLIGENCE",
+                "NOVA AI Assistant",
+                "Trợ lý thông minh giải đáp kiến thức tài chính.",
+                "ai"
+            ),
+            unsafe_allow_html=True
         )
 
     st.markdown("<br>", unsafe_allow_html=True)
 
-    a, b = st.columns(2)
+    col3, col4 = st.columns(2, gap="large")
 
-    with a:
-        st.image(
-            "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=900&q=80",
-            use_container_width=True
+    with col3:
+
+        st.markdown(
+            make_card(
+                "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1000&q=85",
+                "03 · INSIGHTS",
+                "Financial Insights",
+                "Khám phá kiến thức và hướng dẫn tiết kiệm.",
+                "guide"
+            ),
+            unsafe_allow_html=True
         )
-        st.markdown("**NOVA Digital Banking**")
-        st.caption("Công nghệ hiện đại cho trải nghiệm tài chính tinh gọn.")
 
-    with b:
-        st.image(
-            "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=900&q=80",
-            use_container_width=True
+    with col4:
+
+        st.markdown(
+            make_card(
+                "https://images.unsplash.com/photo-1554224155-6726b3ff858f?auto=format&fit=crop&w=1000&q=85",
+                "04 · TRACKING",
+                "Savings History",
+                "Theo dõi lại những lần tính toán của bạn.",
+                "history"
+            ),
+            unsafe_allow_html=True
         )
-        st.markdown("**Your Future, Your Choice**")
-        st.caption("Lập kế hoạch tiết kiệm và theo dõi dòng tiền chủ động.")
+
+    st.markdown("<br>", unsafe_allow_html=True)
+
+    st.markdown("### Why NOVA BANK?")
+
+    benefit1, benefit2, benefit3 = st.columns(3)
+
+    with benefit1:
+        with st.container(border=True):
+            st.markdown("#### ◈ Smart Calculation")
+            st.caption(
+                "Hỗ trợ tính toán tiền lãi và tổng tiền dự kiến."
+            )
+
+    with benefit2:
+        with st.container(border=True):
+            st.markdown("#### ◈ AI Assistance")
+            st.caption(
+                "Giải thích các khái niệm và công thức tiết kiệm."
+            )
+
+    with benefit3:
+        with st.container(border=True):
+            st.markdown("#### ◈ Easy Tracking")
+            st.caption(
+                "Theo dõi lịch sử tính toán trong phiên sử dụng."
+            )
 
 
-# =====================================================
+# =========================================================
 # 8. SAVINGS CALCULATOR
-# =====================================================
+# =========================================================
 
-elif page == "Tiền gửi tiết kiệm":
-
-    st.markdown("<br>", unsafe_allow_html=True)
+elif selected_route == "savings":
 
     st.markdown(
-        '<div class="section-heading">Savings Calculator</div>',
+        '<div class="section-title">Savings Calculator</div>',
         unsafe_allow_html=True
     )
 
     st.markdown(
-        '<div class="section-subtitle">'
+        '<div class="section-description">'
         'Tùy chỉnh khoản tiền gửi và ước tính lợi nhuận.'
         '</div>',
         unsafe_allow_html=True
@@ -587,12 +774,15 @@ elif page == "Tiền gửi tiết kiệm":
                     "term_total": principal + term_interest,
                     "non_term_interest": non_term_interest,
                     "non_term_total": principal + non_term_interest,
-                    "created_at": datetime.now().strftime("%d/%m/%Y %H:%M")
+                    "created_at": datetime.now().strftime(
+                        "%d/%m/%Y %H:%M"
+                    )
                 }
 
                 st.session_state.calculation = result
                 st.session_state.history.insert(0, result)
-                st.success("Đã tính toán khoản tiết kiệm thành công!")
+
+                st.success("Tính toán thành công!")
 
     with right:
 
@@ -604,19 +794,23 @@ elif page == "Tiền gửi tiết kiệm":
 
             st.markdown(f"""
             <div class="result-card">
-                <div class="result-label">ESTIMATED MATURITY VALUE</div>
-                <div class="result-value">{money(r['term_total'])}</div>
+                <div class="result-label">
+                    ESTIMATED MATURITY VALUE
+                </div>
+                <div class="result-value">
+                    {money(r['term_total'])}
+                </div>
                 <div class="result-note">
                     Tổng số tiền dự kiến khi kết thúc kỳ hạn
                 </div>
                 <hr style="border-color:rgba(255,255,255,0.2)">
-                <div style="display:flex; justify-content:space-between;
-                            color:white; font-size:13px; margin-top:15px;">
+                <div style="display:flex;justify-content:space-between;
+                            color:white;font-size:13px;margin-top:15px;">
                     <span>Tiền gốc</span>
                     <b>{money(r['principal'])}</b>
                 </div>
-                <div style="display:flex; justify-content:space-between;
-                            color:white; font-size:13px; margin-top:12px;">
+                <div style="display:flex;justify-content:space-between;
+                            color:white;font-size:13px;margin-top:12px;">
                     <span>Tiền lãi</span>
                     <b style="color:#D7BD91;">
                         {money(r['term_interest'])}
@@ -660,23 +854,10 @@ elif page == "Tiền gửi tiết kiệm":
 
         else:
 
-            st.markdown("""
-            <div style="background:white; border:1px dashed #C5A46D;
-                        border-radius:16px; padding:40px 20px;
-                        text-align:center;">
-                <div style="font-size:42px;">✦</div>
-                <div style="font-size:17px; color:#10243A;
-                            font-weight:700; margin-top:12px;">
-                    Your Savings Preview
-                </div>
-                <div style="font-size:12px; color:#7B8794;
-                            margin-top:8px;">
-                    Nhập thông tin để xem kết quả khoản tiết kiệm.
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+            st.info(
+                "Hãy nhập thông tin khoản gửi để xem kết quả."
+            )
 
-    # Comparison chart
     if st.session_state.calculation:
 
         r = st.session_state.calculation
@@ -695,49 +876,42 @@ elif page == "Tiền gửi tiết kiệm":
 
         st.bar_chart(chart_data)
 
-        st.caption(
-            "Biểu đồ thể hiện tiền gốc và tiền lãi ước tính "
-            "theo hai hình thức gửi."
-        )
-
         st.warning(
-            "Kết quả sử dụng phương pháp tính lãi đơn và quy đổi "
-            "theo năm. Đây là công cụ tham khảo, không phải cam kết "
-            "chi trả của ngân hàng. Chính sách rút trước hạn và "
-            "cách tính lãi thực tế có thể khác."
+            "Kết quả sử dụng phương pháp tính lãi đơn. "
+            "Đây là công cụ học tập và tham khảo, không phải "
+            "cam kết chi trả của ngân hàng. Cách tính lãi thực tế "
+            "và chính sách rút trước hạn có thể khác."
         )
 
 
-# =====================================================
+# =========================================================
 # 9. NOVA AI ASSISTANT
-# =====================================================
+# =========================================================
 
-elif page == "Trợ lý NOVA AI":
-
-    st.markdown("<br>", unsafe_allow_html=True)
+elif selected_route == "ai":
 
     st.markdown(
-        '<div class="section-heading">NOVA AI Assistant</div>',
+        '<div class="section-title">NOVA AI Assistant</div>',
         unsafe_allow_html=True
     )
 
     st.markdown(
-        '<div class="section-subtitle">'
+        '<div class="section-description">'
         'Trợ lý thông minh hỗ trợ giải thích kiến thức tiết kiệm.'
         '</div>',
         unsafe_allow_html=True
     )
 
     st.markdown("""
-    <div style="background:#10243A; padding:22px;
-                border-radius:15px; color:white; margin-bottom:20px;">
-        <div style="color:#D7BD91; font-size:11px;
+    <div style="background:#10243A;padding:25px;
+                border-radius:16px;margin-bottom:20px;">
+        <div style="color:#D7BD91;font-size:11px;
                     letter-spacing:2px;">NOVA INTELLIGENCE</div>
         <div style="font-family:'Playfair Display',serif;
-                    font-size:25px; color:white; margin-top:8px;">
+                    font-size:27px;color:white;margin-top:8px;">
             A smarter way to save.
         </div>
-        <div style="color:#D9E2EC; font-size:13px; margin-top:8px;">
+        <div style="color:#D9E2EC;font-size:13px;margin-top:8px;">
             Hãy đặt câu hỏi về lãi suất, tiền gửi và cách tính lợi nhuận.
         </div>
     </div>
@@ -778,12 +952,13 @@ elif page == "Trợ lý NOVA AI":
                 r = st.session_state.calculation
 
                 context = f"""
-                Thông tin tính toán gần nhất:
+                Kết quả gần nhất:
                 - Tiền gốc: {money(r['principal'])}
                 - Kỳ hạn: {r['term_months']} tháng
-                - Lãi có kỳ hạn: {money(r['term_interest'])}
+                - Tiền lãi có kỳ hạn: {money(r['term_interest'])}
                 - Tổng tiền có kỳ hạn: {money(r['term_total'])}
-                - Lãi không kỳ hạn tham khảo: {money(r['non_term_interest'])}
+                - Lãi không kỳ hạn tham khảo:
+                  {money(r['non_term_interest'])}
                 """
 
             else:
@@ -795,12 +970,11 @@ elif page == "Trợ lý NOVA AI":
 
             Nhiệm vụ:
             - Trả lời bằng tiếng Việt.
-            - Giải thích dễ hiểu, có cấu trúc.
+            - Giải thích rõ ràng, dễ hiểu.
             - Hỗ trợ kiến thức về tiền gửi và lãi suất.
-            - Không tự bịa lãi suất hay chính sách ngân hàng.
-            - Không yêu cầu người dùng cung cấp mật khẩu,
-              OTP hoặc thông tin tài khoản.
-            - Phân biệt rõ thông tin tham khảo và chính sách thực tế.
+            - Không tự bịa lãi suất hoặc chính sách ngân hàng.
+            - Không yêu cầu mật khẩu, OTP hoặc thông tin tài khoản.
+            - Phân biệt thông tin tham khảo và chính sách thực tế.
 
             {context}
             """
@@ -844,7 +1018,7 @@ elif page == "Trợ lý NOVA AI":
                         )
 
                         answer = response.text or (
-                            "Xin lỗi, NOVA AI chưa thể tạo câu trả lời."
+                            "NOVA AI chưa thể tạo câu trả lời."
                         )
 
                         st.markdown(answer)
@@ -857,8 +1031,8 @@ elif page == "Trợ lý NOVA AI":
             except Exception as e:
 
                 st.error(
-                    "Không thể kết nối NOVA AI. "
-                    "Hãy kiểm tra API Key, tên model hoặc hạn mức API."
+                    "Không thể kết nối Gemini. "
+                    "Kiểm tra API Key, model hoặc hạn mức API."
                 )
 
                 st.caption(str(e))
@@ -869,33 +1043,31 @@ elif page == "Trợ lý NOVA AI":
             st.rerun()
 
 
-# =====================================================
-# 10. CALCULATION HISTORY
-# =====================================================
+# =========================================================
+# 10. SAVINGS HISTORY
+# =========================================================
 
-elif page == "Lịch sử tính toán":
-
-    st.markdown("<br>", unsafe_allow_html=True)
+elif selected_route == "history":
 
     st.markdown(
-        '<div class="section-heading">Savings History</div>',
+        '<div class="section-title">Savings History</div>',
         unsafe_allow_html=True
     )
 
     st.markdown(
-        '<div class="section-subtitle">'
-        'Theo dõi các lần tính toán trong phiên làm việc hiện tại.'
+        '<div class="section-description">'
+        'Theo dõi các lần tính toán trong phiên làm việc.'
         '</div>',
         unsafe_allow_html=True
     )
 
     if st.session_state.history:
 
-        history_rows = []
+        rows = []
 
         for item in st.session_state.history:
 
-            history_rows.append({
+            rows.append({
                 "Thời gian": item["created_at"],
                 "Tiền gốc": money(item["principal"]),
                 "Kỳ hạn": f"{item['term_months']} tháng",
@@ -904,7 +1076,7 @@ elif page == "Lịch sử tính toán":
             })
 
         st.dataframe(
-            pd.DataFrame(history_rows),
+            pd.DataFrame(rows),
             use_container_width=True,
             hide_index=True
         )
@@ -917,19 +1089,104 @@ elif page == "Lịch sử tính toán":
 
     else:
 
-        st.info("Chưa có dữ liệu lịch sử. Hãy thực hiện phép tính đầu tiên.")
+        st.info(
+            "Chưa có dữ liệu lịch sử. "
+            "Hãy thực hiện phép tính đầu tiên."
+        )
 
 
-# =====================================================
-# 11. FOOTER
-# =====================================================
+# =========================================================
+# 11. FINANCIAL KNOWLEDGE
+# =========================================================
+
+elif selected_route == "guide":
+
+    st.markdown(
+        '<div class="section-title">Financial Insights</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown(
+        '<div class="section-description">'
+        'Tìm hiểu những kiến thức cơ bản về tiền gửi tiết kiệm.'
+        '</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown("### 01. Kiến thức cơ bản")
+
+    with st.expander("Tiền gửi tiết kiệm có kỳ hạn là gì?"):
+
+        st.write(
+            "Là hình thức gửi tiền trong một khoảng thời gian "
+            "được thỏa thuận trước. Người gửi được hưởng lãi suất "
+            "theo điều kiện của sản phẩm tiền gửi."
+        )
+
+    with st.expander("Tiền gửi không kỳ hạn là gì?"):
+
+        st.write(
+            "Là hình thức gửi tiền không cố định thời hạn. "
+            "Lãi suất thường thấp hơn tiền gửi có kỳ hạn và "
+            "được áp dụng theo quy định của ngân hàng."
+        )
+
+    with st.expander("Lãi đơn được tính như thế nào?"):
+
+        st.write(
+            "Tiền lãi = Tiền gốc × Lãi suất năm × Thời gian gửi (năm)."
+        )
+
+    with st.expander("Tại sao cần so sánh lãi suất?"):
+
+        st.write(
+            "So sánh lãi suất giúp người gửi hiểu sự khác biệt "
+            "giữa các kỳ hạn và ước tính khoản lãi có thể nhận."
+        )
+
+    st.markdown("### 02. Công thức tính lãi")
+
+    st.latex(
+        r"I=P\\times r\\times t"
+    )
+
+    st.markdown("""
+    Trong đó:
+
+    - **I:** Tiền lãi.
+    - **P:** Tiền gốc ban đầu.
+    - **r:** Lãi suất năm ở dạng thập phân.
+    - **t:** Thời gian gửi tính theo năm.
+    """)
+
+    st.markdown("### 03. Hướng dẫn sử dụng NOVA BANK")
+
+    st.markdown("""
+    1. Truy cập mục **Tiết kiệm**.
+    2. Nhập số tiền gốc.
+    3. Nhập lãi suất và đơn vị lãi suất.
+    4. Chọn kỳ hạn gửi.
+    5. Nhấn nút tính toán.
+    6. Xem kết quả và biểu đồ so sánh.
+    7. Truy cập **NOVA AI** nếu cần giải thích thêm.
+    """)
+
+    st.info(
+        "Nội dung mang tính giáo dục và tham khảo, "
+        "không thay thế thông tin chính thức từ ngân hàng."
+    )
+
+
+# =========================================================
+# 12. FOOTER
+# =========================================================
 
 st.markdown("---")
 
 st.markdown("""
 <div class="footer">
-    <div style="font-size:18px; color:#10243A;
-                font-weight:700; letter-spacing:3px;">
+    <div style="font-size:20px;color:#10243A;
+                font-weight:800;letter-spacing:4px;">
         NOVA<span style="color:#C5A46D;">.</span>
     </div>
     <div style="margin-top:8px;">
