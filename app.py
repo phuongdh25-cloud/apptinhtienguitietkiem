@@ -1,16 +1,19 @@
-
 import os
-import re
-import html
-import textwrap
 import uuid
+import html
 from datetime import datetime
 
 import pandas as pd
 import streamlit as st
-from supabase import create_client, Client
 
-# Gemini AI
+# Supabase
+try:
+    from supabase import create_client
+    SUPABASE_AVAILABLE = True
+except ImportError:
+    SUPABASE_AVAILABLE = False
+
+# Google Gemini
 try:
     from google import genai
     from google.genai import types
@@ -36,50 +39,26 @@ CREAM = "#F5F3EE"
 
 GEMINI_MODEL = "gemini-2.5-flash"
 
-CALCULATIONS_TABLE = "nova_calculations"
+CALCULATION_TABLE = "nova_calculations"
 CHAT_TABLE = "nova_chat_messages"
 
 
 # =========================================================
-# 2. KẾT NỐI SUPABASE
+# 2. ĐỌC SECRETS
 # =========================================================
 
 def get_secret(name, default=""):
-    """Đọc cấu hình từ Streamlit secrets hoặc biến môi trường."""
     try:
-        value = st.secrets.get(name, "")
+        value = st.secrets.get(name, default)
         if value:
-            return value
+            return str(value)
     except Exception:
         pass
 
     return os.getenv(name, default)
 
 
-@st.cache_resource
-def connect_supabase():
-    """Tạo kết nối Supabase dùng chung trong ứng dụng."""
-    url = get_secret("SUPABASE_URL")
-    key = get_secret("SUPABASE_KEY")
-
-    if not url or not key:
-        return None
-
-    try:
-        return create_client(url, key)
-    except Exception as error:
-        st.error(f"Không thể khởi tạo Supabase: {error}")
-        return None
-
-
-supabase: Client = connect_supabase()
-
-
 def get_session_id():
-    """
-    Tạo mã phiên riêng cho mỗi phiên Streamlit.
-    Dùng để phân biệt dữ liệu giữa các phiên truy cập.
-    """
     if "nova_session_id" not in st.session_state:
         st.session_state.nova_session_id = str(uuid.uuid4())
 
@@ -87,14 +66,114 @@ def get_session_id():
 
 
 # =========================================================
-# 3. HÀM HỖ TRỢ
+# 3. KẾT NỐI SUPABASE
 # =========================================================
 
-def render_html(content):
-    content = textwrap.dedent(content).strip()
-    content = re.sub(r"(?m)^[ \t]+", "", content)
-    st.html(content)
+@st.cache_resource
+def create_supabase_client(url, key):
+    return create_client(url, key)
 
+
+def get_supabase():
+    if not SUPABASE_AVAILABLE:
+        raise RuntimeError(
+            "Chưa cài thư viện supabase. "
+            "Hãy chạy pip install -r requirements.txt."
+        )
+
+    url = get_secret("SUPABASE_URL")
+    key = get_secret("SUPABASE_SERVICE_ROLE_KEY")
+
+    if not url or not key:
+        raise RuntimeError(
+            "Chưa cấu hình SUPABASE_URL hoặc "
+            "SUPABASE_SERVICE_ROLE_KEY trong secrets.toml."
+        )
+
+    return create_supabase_client(url, key)
+
+
+def save_calculation_to_supabase(data):
+    db = get_supabase()
+
+    payload = {
+        "session_id": get_session_id(),
+        "principal": float(data["principal"]),
+        "term_rate": float(data["term_rate"]),
+        "non_term_rate": float(data["non_term_rate"]),
+        "months": int(data["months"]),
+        "term_interest": float(data["term_interest"]),
+        "term_total": float(data["term_total"]),
+        "non_term_interest": float(data["non_term_interest"]),
+        "non_term_total": float(data["non_term_total"]),
+        "difference": float(data["difference"])
+    }
+
+    response = db.table(CALCULATION_TABLE).insert(payload).execute()
+    return response.data
+
+
+def load_calculations_from_supabase():
+    db = get_supabase()
+
+    response = (
+        db.table(CALCULATION_TABLE)
+        .select("*")
+        .eq("session_id", get_session_id())
+        .order("created_at", desc=True)
+        .limit(500)
+        .execute()
+    )
+
+    return response.data or []
+
+
+def delete_calculations_from_supabase():
+    db = get_supabase()
+
+    db.table(CALCULATION_TABLE).delete().eq(
+        "session_id", get_session_id()
+    ).execute()
+
+
+def save_chat_message(role, content):
+    db = get_supabase()
+
+    payload = {
+        "session_id": get_session_id(),
+        "role": role,
+        "content": content
+    }
+
+    db.table(CHAT_TABLE).insert(payload).execute()
+
+
+def load_chat_messages_from_supabase():
+    db = get_supabase()
+
+    response = (
+        db.table(CHAT_TABLE)
+        .select("*")
+        .eq("session_id", get_session_id())
+        .order("created_at", desc=False)
+        .limit(500)
+        .execute()
+    )
+
+    return response.data or []
+
+
+def delete_chat_messages_from_supabase():
+    db = get_supabase()
+
+    db.table(CHAT_TABLE).delete().eq(
+        "session_id", get_session_id()
+    ).execute()
+
+
+# =========================================================
+# 4. HÀM TIỆN ÍCH
+# =========================================================
 
 def money(value):
     return f"{float(value):,.0f} VNĐ"
@@ -104,19 +183,133 @@ def safe_text(value):
     return html.escape(str(value))
 
 
-def notify_database_error(error, action="thao tác"):
-    st.error(
-        f"Không thể thực hiện {action} trên Supabase. "
-        "Hãy kiểm tra kết nối và cấu trúc bảng."
+def annual_rate(rate, unit):
+    if unit == "%/năm":
+        return rate
+    if unit == "%/tháng":
+        return rate * 12
+    if unit == "%/ngày":
+        return rate * 365
+    return rate
+
+
+def calculate_interest(principal, rate, months):
+    interest = principal * (rate / 100) * months / 12
+    total = principal + interest
+    return interest, total
+
+
+def calculate_non_term_interest(principal, rate, months):
+    days = months * 365 / 12
+    interest = principal * (rate / 100) * days / 365
+    total = principal + interest
+    return interest, total
+
+
+def format_datetime(value):
+    if not value:
+        return ""
+
+    try:
+        return datetime.fromisoformat(
+            str(value).replace("Z", "+00:00")
+        ).astimezone().strftime("%d/%m/%Y %H:%M")
+    except Exception:
+        return str(value)
+
+
+# =========================================================
+# 5. GEMINI AI
+# =========================================================
+
+def get_gemini_client():
+    if not GEMINI_AVAILABLE:
+        raise RuntimeError(
+            "Chưa cài thư viện google-genai."
+        )
+
+    api_key = get_secret("GEMINI_API_KEY")
+
+    if not api_key:
+        raise RuntimeError(
+            "Chưa cấu hình GEMINI_API_KEY trong secrets.toml."
+        )
+
+    return genai.Client(api_key=api_key)
+
+
+def ask_gemini(question, chat_history):
+    client = get_gemini_client()
+
+    latest = st.session_state.get("latest_result")
+
+    if latest:
+        calculation_context = f"""
+        Kết quả tính toán gần nhất:
+        - Tiền gốc: {money(latest['principal'])}
+        - Lãi suất có kỳ hạn: {latest['term_rate']}%/năm
+        - Lãi suất không kỳ hạn: {latest['non_term_rate']}%/năm
+        - Kỳ hạn: {latest['months']} tháng
+        - Tiền lãi có kỳ hạn: {money(latest['term_interest'])}
+        - Tổng tiền có kỳ hạn: {money(latest['term_total'])}
+        """
+    else:
+        calculation_context = "Người dùng chưa thực hiện tính toán."
+
+    system_instruction = f"""
+    Bạn là NOVA AI, trợ lý kiến thức tiết kiệm của NOVA BANK.
+
+    Quy tắc trả lời:
+    - Trả lời bằng tiếng Việt.
+    - Giải thích đơn giản, rõ ràng, lịch sự.
+    - Hỗ trợ kiến thức về tiền gửi, lãi suất và công thức tính lãi.
+    - Không tự bịa lãi suất hoặc chính sách ngân hàng.
+    - Không cam kết lợi nhuận.
+    - Không yêu cầu mật khẩu, OTP hoặc thông tin đăng nhập.
+    - Nếu câu hỏi cần thông tin mới nhất, hãy nói rõ cần kiểm tra
+      thông tin từ ngân hàng hoặc nguồn chính thức.
+
+    {calculation_context}
+    """
+
+    contents = []
+
+    for message in chat_history:
+        role = "model" if message["role"] == "assistant" else "user"
+
+        contents.append(
+            types.Content(
+                role=role,
+                parts=[
+                    types.Part.from_text(text=message["content"])
+                ]
+            )
+        )
+
+    contents.append(
+        types.Content(
+            role="user",
+            parts=[types.Part.from_text(text=question)]
+        )
     )
-    st.caption(str(error))
+
+    response = client.models.generate_content(
+        model=GEMINI_MODEL,
+        contents=contents,
+        config=types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            temperature=0.6
+        )
+    )
+
+    return response.text or "NOVA AI chưa tạo được câu trả lời."
 
 
 # =========================================================
-# 4. CSS
+# 6. CSS GIAO DIỆN
 # =========================================================
 
-render_html("""
+st.html("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap');
 
@@ -125,7 +318,6 @@ render_html("""
     --gold: #C5A46D;
     --cream: #F5F3EE;
     --border: #E4E0D8;
-    --muted: #7B8794;
 }
 
 .stApp {
@@ -145,14 +337,14 @@ render_html("""
 }
 
 .nova-header {
-    width: 100%;
-    min-height: 120px;
-    box-sizing: border-box;
+    min-height: 115px;
     background: var(--navy);
-    padding: 25px 38px;
+    padding: 24px 38px;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    box-sizing: border-box;
+    border-radius: 12px 12px 0 0;
 }
 
 .nova-logo {
@@ -170,7 +362,7 @@ render_html("""
     color: #D7BD91;
     font-size: 10px;
     letter-spacing: 4px;
-    margin-top: 8px;
+    margin-top: 7px;
 }
 
 .nova-header-right {
@@ -180,48 +372,16 @@ render_html("""
     font-weight: 600;
 }
 
-div[role="radiogroup"] {
-    width: 100%;
-    box-sizing: border-box;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    background: white;
-    padding: 14px 20px;
-    border: 1px solid var(--border);
-    border-radius: 0 0 14px 14px;
-    margin-bottom: 35px;
-}
-
-div[role="radiogroup"] label {
-    padding: 10px 17px;
-    border-radius: 9px;
-}
-
-div[role="radiogroup"] label p {
-    color: var(--navy) !important;
-    font-size: 13px;
-    font-weight: 600;
-}
-
-div[role="radiogroup"] label:has(input:checked) {
-    background: var(--navy);
-}
-
-div[role="radiogroup"] label:has(input:checked) p {
-    color: white !important;
-}
-
 .page-title {
     color: var(--navy);
     font-family: 'Playfair Display', serif;
     font-size: 37px;
     font-weight: 600;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
 }
 
 .page-subtitle {
-    color: var(--muted);
+    color: #7B8794;
     font-size: 15px;
     line-height: 1.8;
     margin-bottom: 28px;
@@ -236,12 +396,12 @@ div[role="radiogroup"] label:has(input:checked) p {
 
 .nova-hero {
     min-height: 310px;
+    padding: 48px;
     box-sizing: border-box;
     border-radius: 14px;
-    padding: 48px;
-    margin-bottom: 38px;
+    margin: 32px 0 38px;
     background:
-        linear-gradient(90deg, rgba(16,36,58,.96), rgba(16,36,58,.62)),
+        linear-gradient(90deg, rgba(16,36,58,.96), rgba(16,36,58,.60)),
         url("https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=85");
     background-size: cover;
     background-position: center;
@@ -269,7 +429,7 @@ div[role="radiogroup"] label:has(input:checked) p {
     color: #E0E6ED;
     font-size: 15px;
     line-height: 1.9;
-    max-width: 670px;
+    max-width: 700px;
     margin-top: 15px;
 }
 
@@ -277,29 +437,26 @@ div[role="radiogroup"] label:has(input:checked) p {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    min-height: 245px;
-    height: 100%;
-    box-sizing: border-box;
+    min-height: 230px;
     padding: 27px;
+    box-sizing: border-box;
     background: white;
     border: 1px solid var(--border);
     border-radius: 13px;
     text-decoration: none !important;
-    transition: all .25s ease;
+    transition: .2s ease;
     margin-bottom: 18px;
 }
 
 .overview-card:hover {
     border-color: var(--gold);
-    background: #FBFAF7;
-    transform: translateY(-4px);
+    transform: translateY(-3px);
     box-shadow: 0 10px 25px rgba(16,36,58,.08);
 }
 
 .overview-card h2 {
     color: var(--navy) !important;
-    font-size: 22px;
-    font-weight: 700;
+    font-size: 21px;
     margin: 0 0 15px;
 }
 
@@ -307,31 +464,26 @@ div[role="radiogroup"] label:has(input:checked) p {
     color: #526171;
     font-size: 14px;
     line-height: 1.8;
-    margin-bottom: 22px;
 }
 
 .card-action {
     display: block;
-    width: 100%;
-    box-sizing: border-box;
     background: var(--navy);
     color: white;
     text-align: center;
-    padding: 14px;
-    border-radius: 9px;
+    padding: 13px;
+    border-radius: 8px;
+    font-size: 13px;
     font-weight: 600;
-    font-size: 14px;
-    margin-top: auto;
+    margin-top: 18px;
 }
 
 .calculator-result {
-    background: linear-gradient(120deg, var(--navy), #1B3550);
+    background: linear-gradient(120deg, #10243A, #1B3550);
     border-radius: 14px;
-    padding: 32px;
+    padding: 30px;
     color: white;
-    margin-top: 22px;
-    box-sizing: border-box;
-    width: 100%;
+    margin: 22px 0;
 }
 
 .result-label {
@@ -344,15 +496,9 @@ div[role="radiogroup"] label:has(input:checked) p {
 .result-number {
     color: white;
     font-family: 'Playfair Display', serif;
-    font-size: 36px;
-    font-weight: 600;
+    font-size: 35px;
     margin: 12px 0;
     overflow-wrap: anywhere;
-}
-
-.result-caption {
-    color: #D9E2EC;
-    font-size: 13px;
 }
 
 .result-row {
@@ -366,38 +512,6 @@ div[role="radiogroup"] label:has(input:checked) p {
 
 .result-row span {
     color: #D9E2EC;
-}
-
-.chat-intro {
-    background: white;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 22px;
-    margin-bottom: 20px;
-}
-
-.chat-intro h3 {
-    color: var(--navy);
-    margin-top: 0;
-}
-
-.stButton > button,
-.stFormSubmitButton > button,
-.stDownloadButton > button {
-    background: var(--navy);
-    color: white;
-    border: 1px solid var(--navy);
-    border-radius: 8px;
-    min-height: 44px;
-    font-weight: 600;
-}
-
-.stButton > button:hover,
-.stFormSubmitButton > button:hover,
-.stDownloadButton > button:hover {
-    background: var(--gold);
-    color: var(--navy);
-    border-color: var(--gold);
 }
 
 .nova-footer {
@@ -417,35 +531,63 @@ div[role="radiogroup"] label:has(input:checked) p {
     letter-spacing: 6px;
 }
 
-@media(max-width:700px) {
+.stButton > button,
+.stFormSubmitButton > button,
+.stDownloadButton > button {
+    background: var(--navy);
+    color: white;
+    border: 1px solid var(--navy);
+    border-radius: 8px;
+    min-height: 43px;
+    font-weight: 600;
+}
+
+.stButton > button:hover,
+.stFormSubmitButton > button:hover,
+.stDownloadButton > button:hover {
+    background: var(--gold);
+    color: var(--navy);
+    border-color: var(--gold);
+}
+
+div[data-baseweb="input"] > div,
+div[data-baseweb="select"] > div {
+    background: white;
+    border-radius: 8px;
+}
+
+@media(max-width: 700px) {
     .block-container {
         padding-left: 1rem;
         padding-right: 1rem;
     }
+
     .nova-header {
         padding: 20px;
         min-height: 90px;
     }
+
     .nova-logo {
         font-size: 27px;
     }
+
     .nova-header-right {
         display: none;
     }
+
     .nova-hero {
         padding: 25px;
         min-height: 245px;
     }
+
     .hero-title {
         font-size: 34px;
     }
+
     .page-title {
         font-size: 29px;
     }
-    .overview-card {
-        min-height: 215px;
-        padding: 20px;
-    }
+
     .result-number {
         font-size: 27px;
     }
@@ -455,252 +597,20 @@ div[role="radiogroup"] label:has(input:checked) p {
 
 
 # =========================================================
-# 5. SESSION STATE VÀ TẢI DỮ LIỆU TỪ SUPABASE
+# 7. SESSION STATE
 # =========================================================
 
-defaults = {
-    "history": [],
-    "latest_result": None,
-    "chat_history": [],
-    "database_loaded": False
-}
+get_session_id()
 
-for key, value in defaults.items():
-    if key not in st.session_state:
-        st.session_state[key] = value
-
-session_id = get_session_id()
-
-
-def load_database_data():
-    """Tải lịch sử tính toán và chat của phiên hiện tại."""
-    if supabase is None:
-        return
-
-    try:
-        calculations = (
-            supabase.table(CALCULATIONS_TABLE)
-            .select("*")
-            .eq("session_id", session_id)
-            .order("created_at", desc=True)
-            .limit(100)
-            .execute()
-        )
-
-        st.session_state.history = calculations.data or []
-
-        if st.session_state.history:
-            st.session_state.latest_result = st.session_state.history[0]
-        else:
-            st.session_state.latest_result = None
-
-    except Exception as error:
-        notify_database_error(error, "tải lịch sử tính toán")
-
-    try:
-        messages = (
-            supabase.table(CHAT_TABLE)
-            .select("*")
-            .eq("session_id", session_id)
-            .order("created_at", desc=False)
-            .limit(200)
-            .execute()
-        )
-
-        st.session_state.chat_history = [
-            {
-                "role": item["role"],
-                "content": item["content"]
-            }
-            for item in (messages.data or [])
-        ]
-
-    except Exception as error:
-        notify_database_error(error, "tải lịch sử trò chuyện")
-
-
-if not st.session_state.database_loaded:
-    if supabase is not None:
-        load_database_data()
-    st.session_state.database_loaded = True
+if "latest_result" not in st.session_state:
+    st.session_state.latest_result = None
 
 
 # =========================================================
-# 6. HÀM TÍNH LÃI
+# 8. HEADER VÀ ĐIỀU HƯỚNG
 # =========================================================
 
-def annual_rate(rate, unit):
-    if unit == "%/năm":
-        return rate
-    if unit == "%/tháng":
-        return rate * 12
-    if unit == "%/ngày":
-        return rate * 365
-    return rate
-
-
-def calculate_interest(principal, rate, months):
-    interest = principal * (rate / 100) * months / 12
-    return interest, principal + interest
-
-
-def calculate_non_term_interest(principal, rate, months):
-    days = months * 365 / 12
-    interest = principal * (rate / 100) * days / 365
-    return interest, principal + interest
-
-
-def save_calculation(data):
-    """Lưu kết quả vào Supabase và cập nhật giao diện."""
-    if supabase is None:
-        st.error("Chưa kết nối Supabase. Không thể lưu dữ liệu.")
-        return False
-
-    payload = {
-        "session_id": session_id,
-        "principal": float(data["principal"]),
-        "term_rate": float(data["term_rate"]),
-        "non_term_rate": float(data["non_term_rate"]),
-        "months": int(data["months"]),
-        "term_interest": float(data["term_interest"]),
-        "term_total": float(data["term_total"]),
-        "non_term_interest": float(data["non_term_interest"]),
-        "non_term_total": float(data["non_term_total"]),
-        "difference": float(data["difference"])
-    }
-
-    try:
-        response = (
-            supabase.table(CALCULATIONS_TABLE)
-            .insert(payload)
-            .execute()
-        )
-
-        if not response.data:
-            st.error("Supabase chưa xác nhận lưu kết quả.")
-            return False
-
-        saved = response.data[0]
-
-        st.session_state.latest_result = saved
-        st.session_state.history.insert(0, saved)
-
-        return True
-
-    except Exception as error:
-        notify_database_error(error, "lưu kết quả tính toán")
-        return False
-
-
-# =========================================================
-# 7. HÀM GEMINI AI
-# =========================================================
-
-def get_api_key():
-    return get_secret("GEMINI_API_KEY")
-
-
-def ask_gemini(question):
-    api_key = get_api_key()
-
-    if not api_key:
-        raise ValueError("Chưa cấu hình GEMINI_API_KEY.")
-
-    if not GEMINI_AVAILABLE:
-        raise ImportError("Chưa cài thư viện google-genai.")
-
-    client = genai.Client(api_key=api_key)
-    result = st.session_state.latest_result
-
-    if result:
-        context = f"""
-        Kết quả tính toán gần nhất:
-        Tiền gốc: {money(result["principal"])}
-        Lãi suất có kỳ hạn: {result["term_rate"]}%/năm
-        Lãi suất không kỳ hạn: {result["non_term_rate"]}%/năm
-        Kỳ hạn: {result["months"]} tháng
-        Tiền lãi có kỳ hạn: {money(result["term_interest"])}
-        Tổng tiền có kỳ hạn: {money(result["term_total"])}
-        """
-    else:
-        context = "Người dùng chưa thực hiện tính toán."
-
-    system_instruction = f"""
-    Bạn là NOVA AI, trợ lý kiến thức tiết kiệm của NOVA BANK.
-
-    Nhiệm vụ:
-    - Trả lời bằng tiếng Việt.
-    - Giải thích dễ hiểu, lịch sự và rõ ràng.
-    - Hỗ trợ kiến thức về lãi suất và tiền gửi.
-    - Giải thích công thức tính lãi.
-    - Không tự bịa lãi suất ngân hàng.
-    - Không cam kết lợi nhuận.
-    - Không yêu cầu mật khẩu, OTP hoặc thông tin nhạy cảm.
-
-    Dữ liệu tính toán của người dùng:
-    {context}
-    """
-
-    contents = []
-
-    for message in st.session_state.chat_history:
-        role = "model" if message["role"] == "assistant" else "user"
-
-        contents.append(
-            types.Content(
-                role=role,
-                parts=[types.Part.from_text(text=message["content"])]
-            )
-        )
-
-    contents.append(
-        types.Content(
-            role="user",
-            parts=[types.Part.from_text(text=question)]
-        )
-    )
-
-    response = client.models.generate_content(
-        model=GEMINI_MODEL,
-        contents=contents,
-        config=types.GenerateContentConfig(
-            system_instruction=system_instruction,
-            temperature=0.6
-        )
-    )
-
-    return response.text or "NOVA AI chưa tạo được câu trả lời."
-
-
-def save_chat_message(role, content):
-    """Lưu từng tin nhắn vào Supabase."""
-    if supabase is None:
-        st.error("Chưa kết nối Supabase. Tin nhắn chưa được lưu.")
-        return False
-
-    try:
-        response = (
-            supabase.table(CHAT_TABLE)
-            .insert({
-                "session_id": session_id,
-                "role": role,
-                "content": content
-            })
-            .execute()
-        )
-
-        return bool(response.data)
-
-    except Exception as error:
-        notify_database_error(error, "lưu tin nhắn")
-        return False
-
-
-# =========================================================
-# 8. HEADER
-# =========================================================
-
-render_html("""
+st.html("""
 <div class="nova-header">
     <div>
         <div class="nova-logo">NOVA<span>.</span></div>
@@ -709,11 +619,6 @@ render_html("""
     <div class="nova-header-right">SMART SAVINGS EXPERIENCE</div>
 </div>
 """)
-
-
-# =========================================================
-# 9. THANH ĐIỀU HƯỚNG
-# =========================================================
 
 pages = {
     "Tổng quan": "overview",
@@ -750,12 +655,12 @@ if route != current_page:
 
 
 # =========================================================
-# 10. TRANG TỔNG QUAN
+# 9. TỔNG QUAN
 # =========================================================
 
 if route == "overview":
 
-    render_html("""
+    st.html("""
     <div class="nova-hero">
         <div class="hero-label">WELCOME TO NOVA BANK</div>
         <div class="hero-title">Save Smarter.<br>Live Better.</div>
@@ -766,7 +671,6 @@ if route == "overview":
             tiền tiết kiệm của bạn.
         </div>
     </div>
-
     <div class="page-title">Chào mừng đến với NOVA BANK</div>
     <div class="page-subtitle">
         Khám phá các tiện ích quản lý và tìm hiểu tiền gửi tiết kiệm.
@@ -776,19 +680,19 @@ if route == "overview":
     col1, col2 = st.columns(2, gap="large")
 
     with col1:
-        render_html("""
+        st.html("""
         <a href="?page=calculator" class="overview-card">
             <div>
                 <h2>◇ Tính lãi tiết kiệm</h2>
-                <p>Nhập số tiền gửi, lãi suất và kỳ hạn để ước tính tiền lãi
-                và tổng tiền nhận được khi đến hạn.</p>
+                <p>Nhập số tiền gửi, lãi suất và kỳ hạn để ước tính
+                tiền lãi và tổng tiền nhận được khi đến hạn.</p>
             </div>
             <div class="card-action">Mở công cụ tính lãi →</div>
         </a>
         """)
 
     with col2:
-        render_html("""
+        st.html("""
         <a href="?page=ai" class="overview-card">
             <div>
                 <h2>◇ NOVA AI Assistant</h2>
@@ -802,19 +706,19 @@ if route == "overview":
     col3, col4 = st.columns(2, gap="large")
 
     with col3:
-        render_html("""
+        st.html("""
         <a href="?page=history" class="overview-card">
             <div>
                 <h2>◇ Lịch sử tính toán</h2>
-                <p>Theo dõi và xem lại các kết quả tính toán tiền gửi
-                trong phiên làm việc hiện tại.</p>
+                <p>Theo dõi và xem lại các kết quả tính toán
+                tiền gửi đã lưu trên hệ thống.</p>
             </div>
             <div class="card-action">Xem lịch sử →</div>
         </a>
         """)
 
     with col4:
-        render_html("""
+        st.html("""
         <a href="?page=guide" class="overview-card">
             <div>
                 <h2>◇ Kiến thức tài chính</h2>
@@ -825,30 +729,48 @@ if route == "overview":
         </a>
         """)
 
-    if st.session_state.latest_result:
-        result = st.session_state.latest_result
+    try:
+        saved = load_calculations_from_supabase()
 
-        st.markdown("### Kết quả tính toán gần nhất")
+        if saved:
+            latest = saved[0]
 
-        c1, c2 = st.columns(2)
-        c1.metric("Tiền lãi có kỳ hạn", money(result["term_interest"]))
-        c2.metric("Tổng tiền đến hạn", money(result["term_total"]))
+            st.markdown("### Kết quả tính toán gần nhất")
+
+            c1, c2 = st.columns(2)
+
+            c1.metric(
+                "Tiền lãi có kỳ hạn",
+                money(latest["term_interest"])
+            )
+
+            c2.metric(
+                "Tổng tiền đến hạn",
+                money(latest["term_total"])
+            )
+
+    except Exception as error:
+        st.warning("Chưa tải được dữ liệu tổng quan từ Supabase.")
+        st.caption(str(error))
 
 
 # =========================================================
-# 11. TRANG TÍNH LÃI
+# 10. TÍNH LÃI TIẾT KIỆM
 # =========================================================
 
 elif route == "calculator":
 
-    render_html("""
-    <div class="page-title">Công cụ tính lãi tiền gửi tiết kiệm</div>
-    <div class="page-subtitle">
-        Tính toán và so sánh tiền lãi giữa hình thức gửi có kỳ hạn
-        và không kỳ hạn.
-    </div>
-    <div class="section-title">Thông tin khoản tiền gửi</div>
-    """)
+    st.markdown(
+        '<div class="page-title">Công cụ tính lãi tiền gửi tiết kiệm</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown(
+        '<div class="page-subtitle">Tính toán và so sánh tiền lãi giữa hình thức gửi có kỳ hạn và không kỳ hạn.</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown("### Thông tin khoản tiền gửi")
 
     with st.container(border=True):
 
@@ -912,43 +834,51 @@ elif route == "calculator":
                 use_container_width=True
             )
 
-    if submitted:
+        if submitted:
 
-        if principal <= 0:
-            st.error("Vui lòng nhập số tiền gửi lớn hơn 0.")
+            if principal <= 0:
+                st.error("Vui lòng nhập số tiền gửi lớn hơn 0.")
 
-        elif supabase is None:
-            st.error(
-                "Ứng dụng chưa kết nối Supabase. "
-                "Vui lòng kiểm tra SUPABASE_URL và SUPABASE_KEY."
-            )
+            else:
+                term_rate = annual_rate(term_rate_input, term_unit)
+                non_term_rate = annual_rate(
+                    non_term_rate_input, non_term_unit
+                )
 
-        else:
-            term_rate = annual_rate(term_rate_input, term_unit)
-            non_term_rate = annual_rate(non_term_rate_input, non_term_unit)
+                term_interest, term_total = calculate_interest(
+                    principal, term_rate, months
+                )
 
-            term_interest, term_total = calculate_interest(
-                principal, term_rate, months
-            )
+                non_term_interest, non_term_total = calculate_non_term_interest(
+                    principal, non_term_rate, months
+                )
 
-            non_term_interest, non_term_total = calculate_non_term_interest(
-                principal, non_term_rate, months
-            )
+                result = {
+                    "principal": float(principal),
+                    "term_rate": float(term_rate),
+                    "non_term_rate": float(non_term_rate),
+                    "months": int(months),
+                    "term_interest": float(term_interest),
+                    "term_total": float(term_total),
+                    "non_term_interest": float(non_term_interest),
+                    "non_term_total": float(non_term_total),
+                    "difference": float(term_interest - non_term_interest)
+                }
 
-            result = {
-                "principal": principal,
-                "term_rate": round(term_rate, 6),
-                "non_term_rate": round(non_term_rate, 6),
-                "months": months,
-                "term_interest": term_interest,
-                "term_total": term_total,
-                "non_term_interest": non_term_interest,
-                "non_term_total": non_term_total,
-                "difference": term_interest - non_term_interest
-            }
+                try:
+                    save_calculation_to_supabase(result)
 
-            if save_calculation(result):
-                st.success("Tính toán thành công và đã lưu vào Supabase!")
+                    st.session_state.latest_result = result
+                    st.success(
+                        "Tính toán thành công! Kết quả đã được lưu trên Supabase."
+                    )
+
+                except Exception as error:
+                    st.session_state.latest_result = result
+                    st.error(
+                        "Đã tính được kết quả nhưng không lưu được lên Supabase."
+                    )
+                    st.caption(str(error))
 
     result = st.session_state.latest_result
 
@@ -956,31 +886,27 @@ elif route == "calculator":
 
         st.markdown("### Kết quả tính toán")
 
-        render_html(f"""
+        st.html(f"""
         <div class="calculator-result">
             <div class="result-label">TỔNG TIỀN CÓ KỲ HẠN DỰ KIẾN</div>
             <div class="result-number">{money(result["term_total"])}</div>
-            <div class="result-caption">
-                Bao gồm tiền gốc và tiền lãi dự kiến
-            </div>
-            <hr style="border-color:rgba(255,255,255,.2);margin:25px 0;">
             <div class="result-row">
                 <span>Số tiền gốc ban đầu</span>
                 <b>{money(result["principal"])}</b>
             </div>
             <div class="result-row">
                 <span>Lãi suất có kỳ hạn</span>
-                <b>{float(result["term_rate"]):.2f}%/năm</b>
+                <b>{result["term_rate"]:.2f}%/năm</b>
             </div>
             <div class="result-row">
                 <span>Kỳ hạn gửi</span>
-                <b>{int(result["months"])} tháng</b>
+                <b>{result["months"]} tháng</b>
             </div>
             <div class="result-row">
                 <span>Tiền lãi có kỳ hạn</span>
                 <b>{money(result["term_interest"])}</b>
             </div>
-            <hr style="border-color:rgba(255,255,255,.2);margin:25px 0;">
+            <hr style="border-color:rgba(255,255,255,.2);margin:22px 0;">
             <div class="result-label">SO SÁNH VỚI HÌNH THỨC KHÔNG KỲ HẠN</div>
             <div class="result-row">
                 <span>Tiền lãi không kỳ hạn</span>
@@ -1015,7 +941,12 @@ elif route == "calculator":
         ])
 
         st.markdown("### Bảng so sánh")
-        st.dataframe(comparison, use_container_width=True, hide_index=True)
+
+        st.dataframe(
+            comparison,
+            use_container_width=True,
+            hide_index=True
+        )
 
         st.download_button(
             "↓ Tải kết quả CSV",
@@ -1031,7 +962,9 @@ elif route == "calculator":
         )
 
     st.divider()
+
     st.markdown("### Công thức tính lãi")
+
     st.latex(r"I=P\times\frac{r}{100}\times\frac{n}{12}")
 
     st.markdown("""
@@ -1055,196 +988,182 @@ elif route == "calculator":
         )
 
     st.warning(
-        "Đây là công cụ ước tính theo lãi đơn. Phần so sánh "
-        "không kỳ hạn chỉ mang tính minh họa, không mô phỏng "
-        "chính sách rút trước hạn của từng ngân hàng."
+        "Đây là công cụ ước tính theo lãi đơn. "
+        "Phần so sánh không kỳ hạn chỉ mang tính minh họa, "
+        "không mô phỏng chính sách rút trước hạn của từng ngân hàng. "
+        "Kết quả thực tế có thể khác do cách tính ngày, lịch trả lãi "
+        "và điều kiện sản phẩm."
     )
 
 
 # =========================================================
-# 12. TRANG NOVA AI
+# 11. NOVA AI
 # =========================================================
 
 elif route == "ai":
 
-    render_html("""
-    <div class="page-title">NOVA AI Assistant</div>
-    <div class="page-subtitle">
-        Trợ lý AI hỗ trợ giải đáp kiến thức và công thức
-        liên quan đến tiền gửi tiết kiệm.
+    st.markdown(
+        '<div class="page-title">NOVA AI Assistant</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown(
+        '<div class="page-subtitle">Trợ lý AI hỗ trợ giải đáp kiến thức và công thức liên quan đến tiền gửi tiết kiệm.</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown("""
+    <div style="background:white;border:1px solid #E4E0D8;
+                border-radius:12px;padding:22px;margin-bottom:20px;">
+        <h3 style="color:#10243A;margin-top:0;">✦ Xin chào, tôi là NOVA AI</h3>
+        <p>Tôi có thể giúp bạn tìm hiểu về lãi suất, cách tính tiền gửi
+        và các khái niệm tài chính cơ bản.</p>
     </div>
-    <div class="chat-intro">
-        <h3>✦ Xin chào, tôi là NOVA AI</h3>
-        <p>
-            Tôi có thể giúp bạn tìm hiểu về lãi suất,
-            cách tính tiền gửi và các khái niệm tài chính cơ bản.
-        </p>
-    </div>
-    """)
+    """, unsafe_allow_html=True)
 
-    if supabase is None:
-        st.error("Chưa kết nối Supabase. Lịch sử trò chuyện chưa thể lưu.")
+    try:
+        chat_messages = load_chat_messages_from_supabase()
 
-    if not GEMINI_AVAILABLE:
-        st.error(
-            "Chưa cài thư viện google-genai. "
-            "Hãy chạy pip install -r requirements.txt."
-        )
-
-    elif not get_api_key():
-        st.warning(
-            "Bạn chưa cấu hình GEMINI_API_KEY trong secrets.toml."
-        )
-
-    else:
-
-        for message in st.session_state.chat_history:
+        # Hiển thị lịch sử đã lưu
+        for message in chat_messages:
             with st.chat_message(message["role"]):
                 st.markdown(message["content"])
 
         question = st.chat_input("Nhập câu hỏi của bạn...")
 
         if question:
-
             with st.chat_message("user"):
                 st.markdown(question)
 
             try:
                 with st.chat_message("assistant"):
                     with st.spinner("NOVA AI đang suy nghĩ..."):
-                        answer = ask_gemini(question)
-                        st.markdown(answer)
+                        answer = ask_gemini(question, chat_messages)
 
-                # Chỉ lưu vào bộ nhớ và Supabase sau khi AI trả lời thành công.
-                user_saved = save_chat_message("user", question)
-                assistant_saved = save_chat_message("assistant", answer)
+                    st.markdown(answer)
 
-                st.session_state.chat_history.append({
-                    "role": "user",
-                    "content": question
-                })
-                st.session_state.chat_history.append({
-                    "role": "assistant",
-                    "content": answer
-                })
-
-                if user_saved and assistant_saved:
-                    st.toast("Đã lưu cuộc trò chuyện vào Supabase.")
+                # Chỉ lưu sau khi AI trả lời thành công
+                save_chat_message("user", question)
+                save_chat_message("assistant", answer)
 
             except Exception as error:
                 st.error(
-                    "Không thể kết nối NOVA AI. "
-                    "Vui lòng kiểm tra API Key, model và hạn mức API."
+                    "Không thể tạo câu trả lời. "
+                    "Hãy kiểm tra Gemini API Key, model và hạn mức API."
                 )
                 st.caption(str(error))
 
-    if st.button("🗑 Xóa lịch sử trò chuyện"):
+    except Exception as error:
+        st.error(
+            "Không thể tải lịch sử trò chuyện trên Supabase. "
+            "Hãy kiểm tra kết nối và cấu trúc bảng."
+        )
+        st.caption(str(error))
 
-        if supabase is None:
-            st.error("Chưa kết nối Supabase.")
-        else:
-            try:
-                (
-                    supabase.table(CHAT_TABLE)
-                    .delete()
-                    .eq("session_id", session_id)
-                    .execute()
-                )
+    st.divider()
 
-                st.session_state.chat_history = []
-                st.success("Đã xóa lịch sử trò chuyện của phiên này.")
-                st.rerun()
+    if st.button("🗑 Xóa lịch sử trò chuyện trên Supabase"):
 
-            except Exception as error:
-                notify_database_error(error, "xóa lịch sử trò chuyện")
+        try:
+            delete_chat_messages_from_supabase()
+            st.success("Đã xóa lịch sử trò chuyện.")
+            st.rerun()
+
+        except Exception as error:
+            st.error("Không thể xóa lịch sử trò chuyện.")
+            st.caption(str(error))
 
 
 # =========================================================
-# 13. TRANG LỊCH SỬ
+# 12. LỊCH SỬ TÍNH TOÁN
 # =========================================================
 
 elif route == "history":
 
-    render_html("""
-    <div class="page-title">Lịch sử tính toán</div>
-    <div class="page-subtitle">
-        Theo dõi và xem lại các kết quả tính toán
-        đã được lưu trong Supabase.
-    </div>
-    """)
+    st.markdown(
+        '<div class="page-title">Lịch sử tính toán</div>',
+        unsafe_allow_html=True
+    )
 
-    if supabase is None:
-        st.error("Chưa kết nối Supabase.")
+    st.markdown(
+        '<div class="page-subtitle">Theo dõi và xem lại các kết quả tính toán đã lưu trên Supabase.</div>',
+        unsafe_allow_html=True
+    )
 
-    elif st.session_state.history:
+    try:
+        records = load_calculations_from_supabase()
 
-        history_data = []
+        if records:
 
-        for item in st.session_state.history:
-            history_data.append({
-                "Thời gian": item.get("created_at", ""),
-                "Tiền gốc": money(item["principal"]),
-                "Lãi suất có kỳ hạn": f'{float(item["term_rate"]):.2f}%/năm',
-                "Lãi suất không kỳ hạn": f'{float(item["non_term_rate"]):.2f}%/năm',
-                "Kỳ hạn": f'{item["months"]} tháng',
-                "Lãi có kỳ hạn": money(item["term_interest"]),
-                "Tổng tiền": money(item["term_total"])
-            })
+            history_data = []
 
-        history_df = pd.DataFrame(history_data)
+            for item in records:
+                history_data.append({
+                    "Thời gian": format_datetime(item.get("created_at")),
+                    "Tiền gốc": money(item["principal"]),
+                    "Lãi suất có kỳ hạn": f'{item["term_rate"]:.2f}%/năm',
+                    "Lãi suất không kỳ hạn": f'{item["non_term_rate"]:.2f}%/năm',
+                    "Kỳ hạn": f'{item["months"]} tháng',
+                    "Lãi có kỳ hạn": money(item["term_interest"]),
+                    "Tổng tiền": money(item["term_total"])
+                })
 
-        st.dataframe(
-            history_df,
-            use_container_width=True,
-            hide_index=True
+            history_df = pd.DataFrame(history_data)
+
+            st.dataframe(
+                history_df,
+                use_container_width=True,
+                hide_index=True
+            )
+
+            st.download_button(
+                "↓ Tải lịch sử tính toán CSV",
+                data=history_df.to_csv(
+                    index=False
+                ).encode("utf-8-sig"),
+                file_name="NOVA_BANK_history.csv",
+                mime="text/csv"
+            )
+
+            st.divider()
+
+            if st.button("Xóa toàn bộ lịch sử tính toán"):
+
+                try:
+                    delete_calculations_from_supabase()
+                    st.success("Đã xóa lịch sử tính toán trên Supabase.")
+                    st.rerun()
+
+                except Exception as error:
+                    st.error("Không thể xóa lịch sử.")
+                    st.caption(str(error))
+
+        else:
+            st.info("Bạn chưa có lịch sử tính toán.")
+
+    except Exception as error:
+        st.error(
+            "Không thể tải lịch sử tính toán từ Supabase. "
+            "Hãy kiểm tra kết nối và cấu trúc bảng."
         )
-
-        st.download_button(
-            "↓ Tải lịch sử tính toán",
-            data=history_df.to_csv(index=False).encode("utf-8-sig"),
-            file_name="NOVA_BANK_history.csv",
-            mime="text/csv"
-        )
-
-        if st.button("Xóa toàn bộ lịch sử tính toán"):
-
-            try:
-                (
-                    supabase.table(CALCULATIONS_TABLE)
-                    .delete()
-                    .eq("session_id", session_id)
-                    .execute()
-                )
-
-                st.session_state.history = []
-                st.session_state.latest_result = None
-                st.success("Đã xóa lịch sử tính toán.")
-                st.rerun()
-
-            except Exception as error:
-                notify_database_error(error, "xóa lịch sử tính toán")
-
-    else:
-        st.info("Bạn chưa có lịch sử tính toán.")
-
-        if st.button("Đi đến công cụ tính lãi →"):
-            st.query_params["page"] = "calculator"
-            st.rerun()
+        st.caption(str(error))
 
 
 # =========================================================
-# 14. TRANG KIẾN THỨC
+# 13. KIẾN THỨC TÀI CHÍNH
 # =========================================================
 
 elif route == "guide":
 
-    render_html("""
-    <div class="page-title">Kiến thức tài chính</div>
-    <div class="page-subtitle">
-        Những kiến thức cơ bản giúp bạn hiểu rõ hơn
-        về tiền gửi tiết kiệm.
-    </div>
-    """)
+    st.markdown(
+        '<div class="page-title">Kiến thức tài chính</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown(
+        '<div class="page-subtitle">Những kiến thức cơ bản giúp bạn hiểu rõ hơn về tiền gửi tiết kiệm.</div>',
+        unsafe_allow_html=True
+    )
 
     knowledge = [
         (
@@ -1281,6 +1200,7 @@ elif route == "guide":
             st.write(description)
 
     st.markdown("### Công thức tính lãi đơn")
+
     st.latex(r"I=P\times\frac{r}{100}\times\frac{n}{12}")
 
     st.markdown("""
@@ -1307,10 +1227,10 @@ elif route == "guide":
 
 
 # =========================================================
-# 15. FOOTER
+# 14. FOOTER
 # =========================================================
 
-render_html("""
+st.html("""
 <div class="nova-footer">
     <div class="footer-logo">
         NOVA<span style="color:#C5A46D;">.</span>
