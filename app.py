@@ -65,32 +65,49 @@ def get_session_id():
     return st.session_state.nova_session_id
 
 
+
 # =========================================================
-# 3. KẾT NỐI SUPABASE
+# 3. KẾT NỐI SUPABASE - PHIÊN BẢN ĐÃ SỬA
 # =========================================================
 
 @st.cache_resource
 def create_supabase_client(url, key):
+    from supabase import create_client
     return create_client(url, key)
 
 
 def get_supabase():
     if not SUPABASE_AVAILABLE:
         raise RuntimeError(
-            "Chưa cài thư viện supabase. "
-            "Hãy chạy pip install -r requirements.txt."
+            "Thiếu thư viện supabase. Chạy: pip install supabase"
         )
 
     url = get_secret("SUPABASE_URL")
-    key = get_secret("SUPABASE_SERVICE_ROLE_KEY")
 
-    if not url or not key:
+    # Chấp nhận cả hai tên key
+    key = (
+        get_secret("SUPABASE_SERVICE_ROLE_KEY")
+        or get_secret("SUPABASE_KEY")
+        or get_secret("SUPABASE_ANON_KEY")
+    )
+
+    if not url:
         raise RuntimeError(
-            "Chưa cấu hình SUPABASE_URL hoặc "
-            "SUPABASE_SERVICE_ROLE_KEY trong secrets.toml."
+            "Thiếu SUPABASE_URL trong .streamlit/secrets.toml"
         )
 
-    return create_supabase_client(url, key)
+    if not key:
+        raise RuntimeError(
+            "Thiếu SUPABASE_KEY hoặc SUPABASE_SERVICE_ROLE_KEY "
+            "trong .streamlit/secrets.toml"
+        )
+
+    try:
+        return create_supabase_client(url.strip(), key.strip())
+    except Exception as e:
+        raise RuntimeError(
+            f"Không thể khởi tạo Supabase client: {e}"
+        )
 
 
 def save_calculation_to_supabase(data):
@@ -110,7 +127,7 @@ def save_calculation_to_supabase(data):
     }
 
     response = db.table(CALCULATION_TABLE).insert(payload).execute()
-    return response.data
+    return response.data or []
 
 
 def load_calculations_from_supabase():
@@ -131,9 +148,12 @@ def load_calculations_from_supabase():
 def delete_calculations_from_supabase():
     db = get_supabase()
 
-    db.table(CALCULATION_TABLE).delete().eq(
-        "session_id", get_session_id()
-    ).execute()
+    return (
+        db.table(CALCULATION_TABLE)
+        .delete()
+        .eq("session_id", get_session_id())
+        .execute()
+    )
 
 
 def save_chat_message(role, content):
@@ -145,7 +165,7 @@ def save_chat_message(role, content):
         "content": content
     }
 
-    db.table(CHAT_TABLE).insert(payload).execute()
+    return db.table(CHAT_TABLE).insert(payload).execute()
 
 
 def load_chat_messages_from_supabase():
@@ -166,9 +186,12 @@ def load_chat_messages_from_supabase():
 def delete_chat_messages_from_supabase():
     db = get_supabase()
 
-    db.table(CHAT_TABLE).delete().eq(
-        "session_id", get_session_id()
-    ).execute()
+    return (
+        db.table(CHAT_TABLE)
+        .delete()
+        .eq("session_id", get_session_id())
+        .execute()
+    )
 
 
 # =========================================================
