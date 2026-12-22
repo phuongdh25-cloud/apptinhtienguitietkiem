@@ -1,3 +1,4 @@
+
 import os
 import uuid
 import html
@@ -5,22 +6,6 @@ from datetime import datetime
 
 import pandas as pd
 import streamlit as st
-
-# Supabase
-try:
-    from supabase import create_client
-    SUPABASE_AVAILABLE = True
-except ImportError:
-    SUPABASE_AVAILABLE = False
-
-# Google Gemini
-try:
-    from google import genai
-    from google.genai import types
-    GEMINI_AVAILABLE = True
-except ImportError:
-    GEMINI_AVAILABLE = False
-
 
 # =========================================================
 # 1. CẤU HÌNH
@@ -37,21 +22,34 @@ NAVY = "#10243A"
 GOLD = "#C5A46D"
 CREAM = "#F5F3EE"
 
-GEMINI_MODEL = "gemini-2.5-flash"
-
 CALCULATION_TABLE = "nova_calculations"
 CHAT_TABLE = "nova_chat_messages"
+GEMINI_MODEL = "gemini-2.5-flash"
 
 
 # =========================================================
-# 2. ĐỌC SECRETS
+# 2. THƯ VIỆN VÀ SECRETS
 # =========================================================
+
+try:
+    from supabase import create_client
+    SUPABASE_AVAILABLE = True
+except ImportError:
+    SUPABASE_AVAILABLE = False
+
+try:
+    from google import genai
+    from google.genai import types
+    GEMINI_AVAILABLE = True
+except ImportError:
+    GEMINI_AVAILABLE = False
+
 
 def get_secret(name, default=""):
     try:
         value = st.secrets.get(name, default)
         if value:
-            return str(value)
+            return str(value).strip()
     except Exception:
         pass
 
@@ -65,49 +63,39 @@ def get_session_id():
     return st.session_state.nova_session_id
 
 
-
 # =========================================================
-# 3. KẾT NỐI SUPABASE - PHIÊN BẢN ĐÃ SỬA
+# 3. KẾT NỐI SUPABASE
 # =========================================================
 
 @st.cache_resource
 def create_supabase_client(url, key):
-    from supabase import create_client
     return create_client(url, key)
 
 
 def get_supabase():
     if not SUPABASE_AVAILABLE:
         raise RuntimeError(
-            "Thiếu thư viện supabase. Chạy: pip install supabase"
+            "Chưa cài thư viện supabase. "
+            "Hãy chạy pip install -r requirements.txt."
         )
 
     url = get_secret("SUPABASE_URL")
 
-    # Chấp nhận cả hai tên key
+    # Ưu tiên service role key cho ứng dụng demo chạy
+    # phía máy chủ Streamlit. Không đưa key này lên GitHub.
     key = (
         get_secret("SUPABASE_SERVICE_ROLE_KEY")
         or get_secret("SUPABASE_KEY")
         or get_secret("SUPABASE_ANON_KEY")
     )
 
-    if not url:
+    if not url or not key:
         raise RuntimeError(
-            "Thiếu SUPABASE_URL trong .streamlit/secrets.toml"
+            "Thiếu SUPABASE_URL hoặc Supabase key trong "
+            ".streamlit/secrets.toml."
         )
 
-    if not key:
-        raise RuntimeError(
-            "Thiếu SUPABASE_KEY hoặc SUPABASE_SERVICE_ROLE_KEY "
-            "trong .streamlit/secrets.toml"
-        )
-
-    try:
-        return create_supabase_client(url.strip(), key.strip())
-    except Exception as e:
-        raise RuntimeError(
-            f"Không thể khởi tạo Supabase client: {e}"
-        )
+    return create_supabase_client(url, key)
 
 
 def save_calculation_to_supabase(data):
@@ -126,7 +114,12 @@ def save_calculation_to_supabase(data):
         "difference": float(data["difference"])
     }
 
-    response = db.table(CALCULATION_TABLE).insert(payload).execute()
+    response = (
+        db.table(CALCULATION_TABLE)
+        .insert(payload)
+        .execute()
+    )
+
     return response.data or []
 
 
@@ -165,7 +158,11 @@ def save_chat_message(role, content):
         "content": content
     }
 
-    return db.table(CHAT_TABLE).insert(payload).execute()
+    return (
+        db.table(CHAT_TABLE)
+        .insert(payload)
+        .execute()
+    )
 
 
 def load_chat_messages_from_supabase():
@@ -202,10 +199,6 @@ def money(value):
     return f"{float(value):,.0f} VNĐ"
 
 
-def safe_text(value):
-    return html.escape(str(value))
-
-
 def annual_rate(rate, unit):
     if unit == "%/năm":
         return rate
@@ -218,15 +211,13 @@ def annual_rate(rate, unit):
 
 def calculate_interest(principal, rate, months):
     interest = principal * (rate / 100) * months / 12
-    total = principal + interest
-    return interest, total
+    return interest, principal + interest
 
 
 def calculate_non_term_interest(principal, rate, months):
     days = months * 365 / 12
     interest = principal * (rate / 100) * days / 365
-    total = principal + interest
-    return interest, total
+    return interest, principal + interest
 
 
 def format_datetime(value):
@@ -241,6 +232,13 @@ def format_datetime(value):
         return str(value)
 
 
+def safe_float(value):
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 # =========================================================
 # 5. GEMINI AI
 # =========================================================
@@ -248,7 +246,8 @@ def format_datetime(value):
 def get_gemini_client():
     if not GEMINI_AVAILABLE:
         raise RuntimeError(
-            "Chưa cài thư viện google-genai."
+            "Chưa cài google-genai. "
+            "Hãy chạy pip install -r requirements.txt."
         )
 
     api_key = get_secret("GEMINI_API_KEY")
@@ -282,15 +281,15 @@ def ask_gemini(question, chat_history):
     system_instruction = f"""
     Bạn là NOVA AI, trợ lý kiến thức tiết kiệm của NOVA BANK.
 
-    Quy tắc trả lời:
+    Quy tắc:
     - Trả lời bằng tiếng Việt.
     - Giải thích đơn giản, rõ ràng, lịch sự.
-    - Hỗ trợ kiến thức về tiền gửi, lãi suất và công thức tính lãi.
+    - Hỗ trợ kiến thức về tiền gửi và lãi suất.
     - Không tự bịa lãi suất hoặc chính sách ngân hàng.
     - Không cam kết lợi nhuận.
     - Không yêu cầu mật khẩu, OTP hoặc thông tin đăng nhập.
-    - Nếu câu hỏi cần thông tin mới nhất, hãy nói rõ cần kiểm tra
-      thông tin từ ngân hàng hoặc nguồn chính thức.
+    - Nếu cần thông tin mới nhất, hãy khuyên người dùng
+      kiểm tra nguồn chính thức của ngân hàng.
 
     {calculation_context}
     """
@@ -298,13 +297,19 @@ def ask_gemini(question, chat_history):
     contents = []
 
     for message in chat_history:
-        role = "model" if message["role"] == "assistant" else "user"
+        role = (
+            "model"
+            if message.get("role") == "assistant"
+            else "user"
+        )
 
         contents.append(
             types.Content(
                 role=role,
                 parts=[
-                    types.Part.from_text(text=message["content"])
+                    types.Part.from_text(
+                        text=str(message.get("content", ""))
+                    )
                 ]
             )
         )
@@ -377,10 +382,6 @@ st.html("""
     letter-spacing: 7px;
 }
 
-.nova-logo span {
-    color: var(--gold);
-}
-
 .nova-caption {
     color: #D7BD91;
     font-size: 10px;
@@ -408,13 +409,6 @@ st.html("""
     font-size: 15px;
     line-height: 1.8;
     margin-bottom: 28px;
-}
-
-.section-title {
-    color: var(--navy);
-    font-size: 22px;
-    font-weight: 700;
-    margin-bottom: 18px;
 }
 
 .nova-hero {
@@ -573,12 +567,6 @@ st.html("""
     border-color: var(--gold);
 }
 
-div[data-baseweb="input"] > div,
-div[data-baseweb="select"] > div {
-    background: white;
-    border-radius: 8px;
-}
-
 @media(max-width: 700px) {
     .block-container {
         padding-left: 1rem;
@@ -620,7 +608,7 @@ div[data-baseweb="select"] > div {
 
 
 # =========================================================
-# 7. SESSION STATE
+# 7. KHỞI TẠO SESSION
 # =========================================================
 
 get_session_id()
@@ -636,7 +624,7 @@ if "latest_result" not in st.session_state:
 st.html("""
 <div class="nova-header">
     <div>
-        <div class="nova-logo">NOVA<span>.</span></div>
+        <div class="nova-logo">NOVA<span style="color:#C5A46D;">.</span></div>
         <div class="nova-caption">DIGITAL BANKING</div>
     </div>
     <div class="nova-header-right">SMART SAVINGS EXPERIENCE</div>
@@ -752,33 +740,40 @@ if route == "overview":
         </a>
         """)
 
+    st.markdown("### Tổng quan dữ liệu")
+
     try:
         saved = load_calculations_from_supabase()
 
         if saved:
             latest = saved[0]
 
-            st.markdown("### Kết quả tính toán gần nhất")
+            c1, c2, c3 = st.columns(3)
 
-            c1, c2 = st.columns(2)
-
-            c1.metric(
-                "Tiền lãi có kỳ hạn",
-                money(latest["term_interest"])
+            c1.metric("Số lần tính toán", len(saved))
+            c2.metric(
+                "Tiền lãi gần nhất",
+                money(latest.get("term_interest", 0))
+            )
+            c3.metric(
+                "Tổng tiền dự kiến",
+                money(latest.get("term_total", 0))
             )
 
-            c2.metric(
-                "Tổng tiền đến hạn",
-                money(latest["term_total"])
+        else:
+            st.info(
+                "Chưa có dữ liệu tính toán. "
+                "Hãy sử dụng công cụ tính lãi để tạo dữ liệu đầu tiên."
             )
 
     except Exception as error:
-        st.warning("Chưa tải được dữ liệu tổng quan từ Supabase.")
-        st.caption(str(error))
+        st.warning("Chưa thể tải dữ liệu tổng quan từ Supabase.")
+        with st.expander("Xem chi tiết lỗi"):
+            st.code(str(error))
 
 
 # =========================================================
-# 10. TÍNH LÃI TIẾT KIỆM
+# 10. MÁY TÍNH LÃI TIẾT KIỆM
 # =========================================================
 
 elif route == "calculator":
@@ -865,15 +860,22 @@ elif route == "calculator":
             else:
                 term_rate = annual_rate(term_rate_input, term_unit)
                 non_term_rate = annual_rate(
-                    non_term_rate_input, non_term_unit
+                    non_term_rate_input,
+                    non_term_unit
                 )
 
                 term_interest, term_total = calculate_interest(
-                    principal, term_rate, months
+                    principal,
+                    term_rate,
+                    months
                 )
 
-                non_term_interest, non_term_total = calculate_non_term_interest(
-                    principal, non_term_rate, months
+                non_term_interest, non_term_total = (
+                    calculate_non_term_interest(
+                        principal,
+                        non_term_rate,
+                        months
+                    )
                 )
 
                 result = {
@@ -885,21 +887,24 @@ elif route == "calculator":
                     "term_total": float(term_total),
                     "non_term_interest": float(non_term_interest),
                     "non_term_total": float(non_term_total),
-                    "difference": float(term_interest - non_term_interest)
+                    "difference": float(
+                        term_interest - non_term_interest
+                    )
                 }
+
+                st.session_state.latest_result = result
 
                 try:
                     save_calculation_to_supabase(result)
-
-                    st.session_state.latest_result = result
                     st.success(
-                        "Tính toán thành công! Kết quả đã được lưu trên Supabase."
+                        "Tính toán thành công! "
+                        "Kết quả đã được lưu trên Supabase."
                     )
 
                 except Exception as error:
-                    st.session_state.latest_result = result
                     st.error(
-                        "Đã tính được kết quả nhưng không lưu được lên Supabase."
+                        "Đã tính được kết quả nhưng chưa lưu được "
+                        "lên Supabase."
                     )
                     st.caption(str(error))
 
@@ -913,32 +918,41 @@ elif route == "calculator":
         <div class="calculator-result">
             <div class="result-label">TỔNG TIỀN CÓ KỲ HẠN DỰ KIẾN</div>
             <div class="result-number">{money(result["term_total"])}</div>
+
             <div class="result-row">
                 <span>Số tiền gốc ban đầu</span>
                 <b>{money(result["principal"])}</b>
             </div>
+
             <div class="result-row">
                 <span>Lãi suất có kỳ hạn</span>
                 <b>{result["term_rate"]:.2f}%/năm</b>
             </div>
+
             <div class="result-row">
                 <span>Kỳ hạn gửi</span>
                 <b>{result["months"]} tháng</b>
             </div>
+
             <div class="result-row">
                 <span>Tiền lãi có kỳ hạn</span>
                 <b>{money(result["term_interest"])}</b>
             </div>
+
             <hr style="border-color:rgba(255,255,255,.2);margin:22px 0;">
+
             <div class="result-label">SO SÁNH VỚI HÌNH THỨC KHÔNG KỲ HẠN</div>
+
             <div class="result-row">
                 <span>Tiền lãi không kỳ hạn</span>
                 <b>{money(result["non_term_interest"])}</b>
             </div>
+
             <div class="result-row">
                 <span>Tổng tiền không kỳ hạn</span>
                 <b>{money(result["non_term_total"])}</b>
             </div>
+
             <div class="result-row">
                 <span>Chênh lệch tiền lãi</span>
                 <b>{money(result["difference"])}</b>
@@ -973,7 +987,9 @@ elif route == "calculator":
 
         st.download_button(
             "↓ Tải kết quả CSV",
-            data=comparison.to_csv(index=False).encode("utf-8-sig"),
+            data=comparison.to_csv(
+                index=False
+            ).encode("utf-8-sig"),
             file_name="NOVA_BANK_calculation.csv",
             mime="text/csv"
         )
@@ -1047,7 +1063,6 @@ elif route == "ai":
     try:
         chat_messages = load_chat_messages_from_supabase()
 
-        # Hiển thị lịch sử đã lưu
         for message in chat_messages:
             with st.chat_message(message["role"]):
                 st.markdown(message["content"])
@@ -1065,7 +1080,6 @@ elif route == "ai":
 
                     st.markdown(answer)
 
-                # Chỉ lưu sau khi AI trả lời thành công
                 save_chat_message("user", question)
                 save_chat_message("assistant", answer)
 
@@ -1078,8 +1092,7 @@ elif route == "ai":
 
     except Exception as error:
         st.error(
-            "Không thể tải lịch sử trò chuyện trên Supabase. "
-            "Hãy kiểm tra kết nối và cấu trúc bảng."
+            "Không thể tải lịch sử trò chuyện trên Supabase."
         )
         st.caption(str(error))
 
@@ -1122,13 +1135,23 @@ elif route == "history":
 
             for item in records:
                 history_data.append({
-                    "Thời gian": format_datetime(item.get("created_at")),
-                    "Tiền gốc": money(item["principal"]),
-                    "Lãi suất có kỳ hạn": f'{item["term_rate"]:.2f}%/năm',
-                    "Lãi suất không kỳ hạn": f'{item["non_term_rate"]:.2f}%/năm',
-                    "Kỳ hạn": f'{item["months"]} tháng',
-                    "Lãi có kỳ hạn": money(item["term_interest"]),
-                    "Tổng tiền": money(item["term_total"])
+                    "Thời gian": format_datetime(
+                        item.get("created_at")
+                    ),
+                    "Tiền gốc": money(item.get("principal", 0)),
+                    "Lãi suất có kỳ hạn": (
+                        f'{safe_float(item.get("term_rate")):.2f}%/năm'
+                    ),
+                    "Lãi suất không kỳ hạn": (
+                        f'{safe_float(item.get("non_term_rate")):.2f}%/năm'
+                    ),
+                    "Kỳ hạn": f'{item.get("months", 0)} tháng',
+                    "Lãi có kỳ hạn": money(
+                        item.get("term_interest", 0)
+                    ),
+                    "Tổng tiền": money(
+                        item.get("term_total", 0)
+                    )
                 })
 
             history_df = pd.DataFrame(history_data)
@@ -1154,7 +1177,9 @@ elif route == "history":
 
                 try:
                     delete_calculations_from_supabase()
-                    st.success("Đã xóa lịch sử tính toán trên Supabase.")
+                    st.success(
+                        "Đã xóa lịch sử tính toán trên Supabase."
+                    )
                     st.rerun()
 
                 except Exception as error:
@@ -1166,8 +1191,7 @@ elif route == "history":
 
     except Exception as error:
         st.error(
-            "Không thể tải lịch sử tính toán từ Supabase. "
-            "Hãy kiểm tra kết nối và cấu trúc bảng."
+            "Không thể tải lịch sử tính toán từ Supabase."
         )
         st.caption(str(error))
 
